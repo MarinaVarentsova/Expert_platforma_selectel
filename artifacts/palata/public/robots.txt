@@ -1,2 +1,17 @@
 User-agent: *
 Allow: /
+Allow: /stroitelnaya-ekspertiza/
+
+Disallow: /admin
+Disallow: /admin/
+Disallow: /customer
+Disallow: /customer/
+Disallow: /expert
+Disallow: /requests/
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /auth/
+
+Sitemap: https://platformaekspertov.ru/sitemap.xml

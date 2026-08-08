@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 import { randomUUID } from "crypto";
 import {
@@ -6414,12 +6415,87 @@ app.get("/api/palata/action-items/open-by-request", (req, res) => {
 
 app.use(express.static(STATIC_DIR));
 
-app.get(/(.*)/, (req, res, next) => {
-  if (req.path.startsWith("/api/")) {
-    next();
+// ─── SPA routing: smart 404 + noindex injection ───────────────────────────────
+
+// Paths that should be served as the React SPA
+function isKnownSpaRoute(p) {
+  if (
+    p === "/" || p === "/login" || p === "/register" ||
+    p === "/forgot-password" || p === "/reset-password" ||
+    p === "/auth/callback" || p === "/expert"
+  ) return true;
+  if (/^\/customer(\/.*)?$/.test(p)) return true;
+  if (/^\/admin(\/.*)?$/.test(p)) return true;
+  if (/^\/requests\/[0-9a-f-]{36}$/.test(p)) return true;
+  return false;
+}
+
+// Private routes get noindex, nofollow injected at the server level
+function isPrivateRoute(p) {
+  return (
+    p === "/login" || p === "/register" ||
+    p === "/forgot-password" || p === "/reset-password" ||
+    p === "/auth/callback" ||
+    /^\/customer(\/.*)?$/.test(p) ||
+    p === "/expert" ||
+    /^\/admin(\/.*)?$/.test(p) ||
+    /^\/requests\//.test(p)
+  );
+}
+
+// Cache the SPA shell HTML at first request
+let _indexHtml = null;
+function getIndexHtml() {
+  if (!_indexHtml) {
+    try {
+      _indexHtml = fs.readFileSync(path.join(STATIC_DIR, "index.html"), "utf-8");
+    } catch {
+      return null;
+    }
+  }
+  return _indexHtml;
+}
+
+app.get(/(.*)/, (req, res) => {
+  const p = req.path;
+
+  // API safety net (should be handled above, but guard here too)
+  if (p.startsWith("/api/")) {
+    res.status(404).json({ error: "Not found" });
     return;
   }
-  res.sendFile(path.join(STATIC_DIR, "index.html"));
+
+  const html = getIndexHtml();
+  if (!html) {
+    // Build not present (dev mode uses Vite, not this server)
+    res.status(503).send("Service unavailable: static build not found");
+    return;
+  }
+
+  if (!isKnownSpaRoute(p)) {
+    // Unknown path → real HTTP 404; React NotFound component renders for UX
+    res.status(404).set("Content-Type", "text/html").send(
+      html.replace(
+        '<meta name="robots" content="index, follow" />',
+        '<meta name="robots" content="noindex, nofollow" />'
+      )
+    );
+    return;
+  }
+
+  if (isPrivateRoute(p)) {
+    // Private SPA route → inject noindex server-side so robots see it in HTML
+    res.set("Content-Type", "text/html").send(
+      html.replace(
+        '<meta name="robots" content="index, follow" />',
+        '<meta name="robots" content="noindex, nofollow" />'
+      )
+    );
+    return;
+  }
+
+  // Public SPA route → serve as-is
+  res.set("Content-Type", "text/html").send(html);
 });
 
 app.listen(PORT, "0.0.0.0", () => {

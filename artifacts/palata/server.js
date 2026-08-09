@@ -12,6 +12,7 @@ import {
 } from "./lib/admin-pd-delete.js";
 import pg from "pg";
 import { detectDirection, KNOWLEDGE_BASE_ENTRIES, checkLocalMarkers, CONSTRUCTION_DIRECTION_NAME, CONFIDENCE_THRESHOLD } from "@workspace/ai-detect";
+import { checkLimit, getClientIp, makeLimitResponse, logFirstBlock } from "./lib/palata-rate-limit.js";
 import { guardDecline, guardTakeWork, guardExpertProposeDate, guardDeclineStartDate, guardCompleteWork, guardCustomerComplete, guardCustomerCancel } from "./lib/request-guards.js";
 const { Pool } = pg;
 
@@ -4578,6 +4579,27 @@ app.get("/api/palata/admin/requests", (req, res) => {
 // ── POST /api/palata/requests — create a new request (palata_requests + status event) ──
 
 async function handleCreateRequest(req, res) {
+  // ── Body size guard (64 KB) ────────────────────────────────────────────────
+  const _clHeader = parseInt(req.headers["content-length"] ?? "0", 10);
+  if (_clHeader > MAX_BODY_BYTES) {
+    return res.status(413).json({ success: false, error: "Размер запроса превышает допустимый." });
+  }
+  const _actualBodyBytes = Buffer.byteLength(JSON.stringify(req.body ?? {}), "utf8");
+  if (_actualBodyBytes > MAX_BODY_BYTES) {
+    return res.status(413).json({ success: false, error: "Размер запроса превышает допустимый." });
+  }
+
+  // ── IP rate limit (10 req / 60 min) — checked before auth ─────────────────
+  const _clientIp  = getClientIp(req);
+  const _ipKey     = "req-ip:" + _clientIp;
+  const _ipCheck   = checkLimit(_ipKey, REQ_IP_MAX, REQ_WINDOW_MS);
+  if (!_ipCheck.allowed) {
+    logFirstBlock(_ipKey, "create-request");
+    const { body: limitBody, retryAfterSeconds } = makeLimitResponse(_ipCheck.retryAfterMs);
+    res.set("Retry-After", String(retryAfterSeconds));
+    return res.status(429).json(limitBody);
+  }
+
   // 1. Optional Bearer auth: resolve customer_id from token if present
   const authHeader = req.headers["authorization"] ?? "";
   const hasToken = authHeader.startsWith("Bearer ") && authHeader.slice(7).length > 0;
@@ -4595,6 +4617,18 @@ async function handleCreateRequest(req, res) {
       }
     } catch (authErr) {
       console.warn("[REQUEST-CREATE] auth/me failed, treating as anonymous", { message: authErr.message });
+    }
+  }
+
+  // ── User rate limit (5 req / 60 min) — applied after auth, if authenticated
+  if (customerId) {
+    const userKey   = "req-u:" + customerId;
+    const userCheck = checkLimit(userKey, REQ_USER_MAX, REQ_WINDOW_MS);
+    if (!userCheck.allowed) {
+      logFirstBlock(userKey, "create-request");
+      const { body: limitBody, retryAfterSeconds } = makeLimitResponse(userCheck.retryAfterMs);
+      res.set("Retry-After", String(retryAfterSeconds));
+      return res.status(429).json(limitBody);
     }
   }
 
@@ -5555,9 +5589,39 @@ app.get("/api/palata/action-items/counts", (req, res) => {
   });
 });
 
+// Shared constants for the two protected endpoints
+const MAX_BODY_BYTES = 65_536; // 64 KB
+const AI_WINDOW_MS   = 10 * 60 * 1000; // 10 min
+const AI_IP_MAX      = 20;
+const REQ_WINDOW_MS  = 60 * 60 * 1000; // 60 min
+const REQ_USER_MAX   = 5;
+const REQ_IP_MAX     = 10;
+
 async function handleAiDetectDirection(req, res) {
   console.log("[AI-PROD] request received");
   console.log("[AI-PROD] knowledge base entries=" + KNOWLEDGE_BASE_ENTRIES);
+
+  // ── Body size guard (64 KB) ───────────────────────────────────────────────
+  const clHeader = parseInt(req.headers["content-length"] ?? "0", 10);
+  if (clHeader > MAX_BODY_BYTES) {
+    return res.status(413).json({ success: false, error: "Размер запроса превышает допустимый." });
+  }
+  const actualBodyBytes = Buffer.byteLength(JSON.stringify(req.body ?? {}), "utf8");
+  if (actualBodyBytes > MAX_BODY_BYTES) {
+    return res.status(413).json({ success: false, error: "Размер запроса превышает допустимый." });
+  }
+
+  // ── IP rate limit (20 req / 10 min) ──────────────────────────────────────
+  // AI detect has no user auth — IP is the only applicable dimension.
+  const clientIp = getClientIp(req);
+  const ipKey    = "ai-ip:" + clientIp;
+  const ipCheck  = checkLimit(ipKey, AI_IP_MAX, AI_WINDOW_MS);
+  if (!ipCheck.allowed) {
+    logFirstBlock(ipKey, "ai-detect");
+    const { body: limitBody, retryAfterSeconds } = makeLimitResponse(ipCheck.retryAfterMs);
+    res.set("Retry-After", String(retryAfterSeconds));
+    return res.status(429).json(limitBody);
+  }
 
   const body = req.body ?? {};
   const description = (body.description ?? "").trim();
@@ -5623,8 +5687,32 @@ async function handleAiDetectDirection(req, res) {
   const result = await detectDirection(description, allowedDirections, gatewayToken);
   console.log("[AI-PROD] AI Gateway HTTP status=" + result.httpStatus);
 
-  // AI error → try local fallback
+  // AI error handling
   if (result.status === "gateway_error" || result.status === "parse_error") {
+    // ── Gateway protection (429 / 503) → pass user message through ───────────
+    // Only mask technical errors with local fallback; never mask a deliberate
+    // rate-limit or concurrency-protection message from the gateway.
+    if (result.status === "gateway_error" && (result.httpStatus === 429 || result.httpStatus === 503)) {
+      let gatewayMsg = null;
+      let retryAfterSeconds = null;
+      try {
+        const gw = JSON.parse(result.errText ?? "{}");
+        if (typeof gw.error === "string") {
+          gatewayMsg = gw.error;
+          retryAfterSeconds = typeof gw.retry_after_seconds === "number" ? gw.retry_after_seconds : null;
+        }
+      } catch { /* errText not JSON — fall through to local fallback */ }
+
+      if (gatewayMsg) {
+        console.log("[PALATA_RATE_LIMIT] endpoint=ai-detect gateway-protection httpStatus=" + result.httpStatus);
+        const respBody = { success: false, error: gatewayMsg };
+        if (retryAfterSeconds != null) respBody.retry_after_seconds = retryAfterSeconds;
+        if (retryAfterSeconds) res.set("Retry-After", String(retryAfterSeconds));
+        return res.status(result.httpStatus).json(respBody);
+      }
+    }
+
+    // ── Other gateway / parse errors → local marker fallback (existing) ──────
     console.log("[AI-PROD] AI error/parse error — falling back to local markers");
     const local = checkLocalMarkers(description);
     console.log("[AI-DIRECTION-GUARD]", {

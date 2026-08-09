@@ -167,8 +167,19 @@ export default function NewRequest() {
           }),
         });
 
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const aiResult = await resp.json() as AiDetectResult;
+        const aiResult = await resp.json().catch(() => null) as AiDetectResult | null;
+        if (!resp.ok) {
+          // Backend sent a rate-limit or protection error — show its message directly
+          const backendMsg = (aiResult as any)?.error;
+          if (backendMsg && typeof backendMsg === "string") {
+            setAiStatus("manual");
+            setAiFailMessage(backendMsg);
+            setState({ kind: "idle" });
+            return;
+          }
+          throw new Error(`HTTP ${resp.status}`);
+        }
+        if (!aiResult) throw new Error("Empty response");
 
         console.log("[new-request] AI result:", {
           detected: aiResult.detected,
@@ -240,6 +251,10 @@ export default function NewRequest() {
         setAiFailMessage("По этому вопросу мы пока не подбираем экспертов.\nНа платформе сейчас представлены специалисты по строительным дефектам, ремонту, заливам, пожарам, трещинам и другим повреждениям недвижимости.\nВы можете описать такую ситуацию или изменить текущий запрос.");
         setState({ kind: "idle" });
         return;
+      }
+      if (reqRes.status === 429) {
+        // Rate-limit response: error field contains the user-facing message
+        throw new Error(reqBody?.error ?? "Слишком много запросов. Попробуйте позже.");
       }
       if (!reqRes.ok || !reqBody?.success) {
         throw new Error(reqBody?.message ?? "Ошибка создания заявки");

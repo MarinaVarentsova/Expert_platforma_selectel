@@ -410,7 +410,9 @@ function CustomerTopNav({ userId, userName, userEmail }: {
   const [rateCount, setRateCount]     = useState(0);
 
   useEffect(() => {
-    fetch(`/api/palata/customer-ratings?customer_id=${encodeURIComponent(userId)}`)
+    fetch(`/api/palata/customer-ratings?customer_id=${encodeURIComponent(userId)}`, {
+      headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+    })
       .then(r => r.json())
       .then(({ rows }) => {
         const scores = ((rows ?? []) as { score: number }[]).map(r => r.score);
@@ -551,16 +553,22 @@ export default function RequestDetail() {
         userIds.length > 0
           ? fetchUsers(userIds).then(rows => ({ data: rows, error: null }))
           : Promise.resolve({ data: [] as User[], error: null }),
-        fetch(`/api/palata/expert-ratings?request_id=${encodeURIComponent(id!)}`)
+        fetch(`/api/palata/expert-ratings?request_id=${encodeURIComponent(id!)}`, {
+          headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+        })
           .then(r => r.json())
           .then(b => ({ data: (b.rows ?? []) as ExpertRating[], error: null }))
           .catch(() => ({ data: [] as ExpertRating[], error: null })),
-        fetch(`/api/palata/customer-ratings?request_id=${encodeURIComponent(id!)}`)
+        fetch(`/api/palata/customer-ratings?request_id=${encodeURIComponent(id!)}`, {
+          headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+        })
           .then(r => r.json())
           .then(b => ({ data: (b.rows ?? []) as CustomerRating[], error: null }))
           .catch(() => ({ data: [] as CustomerRating[], error: null })),
         request.customer_id
-          ? fetch(`/api/palata/customer-ratings?customer_id=${encodeURIComponent(request.customer_id)}`)
+          ? fetch(`/api/palata/customer-ratings?customer_id=${encodeURIComponent(request.customer_id)}`, {
+              headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+            })
               .then(r => r.json())
               .then(b => ({ data: (b.rows ?? []) as { score: number }[], error: null }))
               .catch(() => ({ data: [] as { score: number }[], error: null }))
@@ -1143,11 +1151,9 @@ function Detail({ data, onReload }: { data: LoadedData; onReload: () => void }) 
     setRatingUI({ kind: "submitting" });
     const insRes = await fetch("/api/palata/expert-ratings", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken() ?? ""}` },
       body: JSON.stringify({
         request_id: r.id,
-        expert_id: expertId,
-        customer_id: userId,
         score,
         comment: comment || null,
       }),
@@ -1170,11 +1176,9 @@ function Detail({ data, onReload }: { data: LoadedData; onReload: () => void }) 
     setRatingUI({ kind: "submitting" });
     const insRes = await fetch("/api/palata/customer-ratings", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken() ?? ""}` },
       body: JSON.stringify({
         request_id: r.id,
-        customer_id: r.customer_id,
-        expert_id: userId,
         score,
         comment: comment || null,
       }),

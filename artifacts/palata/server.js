@@ -2088,24 +2088,122 @@ app.post("/api/palata/expert-certificate", (req, res) => {
   });
 });
 
+// ── Rating helpers ─────────────────────────────────────────────────────────────
+
+/** Resolve Bearer token → authenticated palata_users row, or return null. */
+async function resolveRatingUser(req, res) {
+  const authHeader = req.headers.authorization ?? "";
+  if (!authHeader.startsWith("Bearer ")) {
+    res.status(401).json({ success: false, error: "Необходима авторизация." });
+    return null;
+  }
+  const token = authHeader.slice(7);
+  try {
+    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (meRes.status !== 200) {
+      res.status(401).json({ success: false, error: "Необходима авторизация." });
+      return null;
+    }
+    const meBody = await meRes.json().catch(() => null);
+    if (!meBody?.user?.id) {
+      res.status(401).json({ success: false, error: "Необходима авторизация." });
+      return null;
+    }
+    if (!pool) {
+      res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+      return null;
+    }
+    const ur = await pool.query(
+      "SELECT id, email, role FROM public.palata_users WHERE id = $1 AND is_active = true LIMIT 1",
+      [meBody.user.id],
+    );
+    if (!ur.rows[0]) {
+      res.status(401).json({ success: false, error: "Необходима авторизация." });
+      return null;
+    }
+    return ur.rows[0];
+  } catch {
+    res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+    return null;
+  }
+}
+
+/** Validate that score is an integer in [1, 5]. */
+function validateScore(score, res) {
+  if (typeof score !== "number" || !Number.isInteger(score) || score < 1 || score > 5) {
+    res.status(400).json({ success: false, error: "Оценка должна быть от 1 до 5." });
+    return false;
+  }
+  return true;
+}
+
 // ── GET /api/palata/customer-ratings — query customer ratings ──
+// palata_customer_ratings = expert rates customer.
+//
+// Access rules:
+//   request_id   → ownership check: customer/expert/admin of that request
+//   customer_id  → auth user.id === customer_id OR admin
+//   expert_id    → auth user.id === expert_id OR admin
+//   customer_ids → any authenticated user (aggregate view for expert market)
+//   request_ids  → any authenticated user (own-data context)
+//   no params    → admin only
 
 async function handleCustomerRatingsQuery(req, res) {
-  const { request_id, customer_id, customer_ids, expert_id, request_ids } = req.query;
+  const authUser = await resolveRatingUser(req, res);
+  if (!authUser) return;
 
+  const { request_id, customer_id, customer_ids, expert_id, request_ids } = req.query;
+  const uid  = authUser.id;
+  const role = authUser.role;
+  const isAdmin = role === "admin";
+
+  // ── Access control ──────────────────────────────────────────────────────────
+  if (request_id) {
+    // Per-request: check caller is customer/expert/admin of this request
+    const rr = await pool.query(
+      "SELECT customer_id, assigned_expert_id FROM public.palata_requests WHERE id = $1 LIMIT 1",
+      [request_id],
+    ).catch(() => ({ rows: [] }));
+    const reqRow = rr.rows[0];
+    if (!reqRow) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+    const isOwner = reqRow.customer_id === uid || reqRow.assigned_expert_id === uid;
+    if (!isAdmin && !isOwner) {
+      // Fallback: expert with any match on this request
+      const mr = await pool.query(
+        "SELECT 1 FROM public.palata_request_matches WHERE request_id = $1 AND expert_id = $2 LIMIT 1",
+        [request_id, uid],
+      ).catch(() => ({ rows: [] }));
+      if (!mr.rows.length) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+    }
+  } else if (customer_id) {
+    // Own data or admin
+    if (!isAdmin && uid !== customer_id) {
+      return res.status(403).json({ success: false, error: "Доступ запрещён." });
+    }
+  } else if (expert_id) {
+    // Own data or admin
+    if (!isAdmin && uid !== expert_id) {
+      return res.status(403).json({ success: false, error: "Доступ запрещён." });
+    }
+  } else if (customer_ids || request_ids) {
+    // Aggregate / own-data context — any authenticated user is fine
+    // (expert market view, etc.)
+  } else {
+    // No filter — admin only
+    if (!isAdmin) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+  }
+
+  // ── Build query ─────────────────────────────────────────────────────────────
   const conditions = [];
   const params = [];
   let idx = 1;
 
-  if (request_id) {
-    conditions.push(`request_id = $${idx}`); params.push(request_id); idx++;
-  }
-  if (customer_id) {
-    conditions.push(`customer_id = $${idx}`); params.push(customer_id); idx++;
-  }
-  if (expert_id) {
-    conditions.push(`expert_id = $${idx}`); params.push(expert_id); idx++;
-  }
+  if (request_id) { conditions.push(`request_id = $${idx}`); params.push(request_id); idx++; }
+  if (customer_id) { conditions.push(`customer_id = $${idx}`); params.push(customer_id); idx++; }
+  if (expert_id)  { conditions.push(`expert_id = $${idx}`);  params.push(expert_id);  idx++; }
   if (request_ids) {
     const ids = String(request_ids).split(",").map(s => s.trim()).filter(Boolean);
     if (ids.length > 0) { conditions.push(`request_id = ANY($${idx})`); params.push(ids); idx++; }
@@ -2126,7 +2224,7 @@ async function handleCustomerRatingsQuery(req, res) {
     res.json({ success: true, rows });
   } catch (err) {
     console.error("[CUSTOMER-RATINGS] query failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Ошибка загрузки оценок." });
   } finally {
     client.release();
   }
@@ -2135,17 +2233,88 @@ async function handleCustomerRatingsQuery(req, res) {
 app.get("/api/palata/customer-ratings", (req, res) => {
   handleCustomerRatingsQuery(req, res).catch(err => {
     console.error("[CUSTOMER-RATINGS] query unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "HANDLER_FAILED" });
   });
 });
 
-// ── POST /api/palata/customer-ratings — insert a customer rating ──
+// ── POST /api/palata/customer-ratings — expert rates customer ──
+// palata_customer_ratings = expert rates customer.
+//
+// Security:
+//   - Caller must be authenticated as expert role.
+//   - request_id must belong to a request where caller is the assigned expert
+//     OR has a completed match (determined from DB, not from browser body).
+//   - customer_id is taken from request.customer_id in DB — not from body.
+//   - score must be in [1, 5].
+//   - Duplicate rating for same (request, expert) pair is rejected with 409.
+//   - Transaction: rating INSERT + status_event INSERT are atomic.
 
 async function handleCustomerRatingsInsert(req, res) {
-  const { request_id, customer_id, expert_id, score, comment } = req.body ?? {};
-  if (!request_id || !customer_id || !expert_id || score == null) {
-    return res.status(400).json({ success: false, error: "MISSING_REQUIRED_FIELDS" });
+  // 1. Auth
+  const authUser = await resolveRatingUser(req, res);
+  if (!authUser) return;
+
+  if (authUser.role !== "expert") {
+    return res.status(403).json({ success: false, error: "Доступ запрещён." });
   }
+  const uid = authUser.id;
+
+  // 2. Parse + validate score
+  const { request_id, score, comment } = req.body ?? {};
+  // request_id from body is safe (it's just a filter key, ownership is checked next)
+  if (typeof request_id !== "string" || !request_id) {
+    return res.status(400).json({ success: false, error: "Недопустимый запрос." });
+  }
+  if (!validateScore(score, res)) return;
+
+  // 3. Fetch request + ownership check
+  if (!pool) return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+  let reqRow;
+  try {
+    const rr = await pool.query(
+      "SELECT id, customer_id, assigned_expert_id, status FROM public.palata_requests WHERE id = $1 LIMIT 1",
+      [request_id],
+    );
+    reqRow = rr.rows[0];
+  } catch {
+    return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+  }
+
+  if (!reqRow) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+
+  // Expert must be the assigned expert or have a completed match
+  let isEligibleExpert = reqRow.assigned_expert_id === uid;
+  if (!isEligibleExpert) {
+    try {
+      const mr = await pool.query(
+        "SELECT 1 FROM public.palata_request_matches WHERE request_id = $1 AND expert_id = $2 AND status = 'completed' LIMIT 1",
+        [request_id, uid],
+      );
+      isEligibleExpert = mr.rows.length > 0;
+    } catch {
+      return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+    }
+  }
+  if (!isEligibleExpert) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+
+  // 4. Customer determined from DB — not from body
+  const customerId = reqRow.customer_id;
+  if (!customerId) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+
+  // 5. Duplicate check
+  try {
+    const dup = await pool.query(
+      "SELECT 1 FROM public.palata_customer_ratings WHERE request_id = $1 AND expert_id = $2 LIMIT 1",
+      [request_id, uid],
+    );
+    if (dup.rows.length > 0) {
+      return res.status(409).json({ success: false, error: "Оценка по этой заявке уже сохранена." });
+    }
+  } catch {
+    return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+  }
+
+  // 6. INSERT in transaction (rating + status_event — atomic, unchanged semantics)
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -2154,7 +2323,7 @@ async function handleCustomerRatingsInsert(req, res) {
          (request_id, customer_id, expert_id, score, comment)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id`,
-      [request_id, customer_id, expert_id, score, comment ?? null],
+      [request_id, customerId, uid, score, comment ?? null],
     );
     await client.query(
       `INSERT INTO public.palata_status_events
@@ -2167,7 +2336,7 @@ async function handleCustomerRatingsInsert(req, res) {
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("[CUSTOMER-RATINGS] insert failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "INSERT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Ошибка сохранения оценки." });
   } finally {
     client.release();
   }
@@ -2176,36 +2345,65 @@ async function handleCustomerRatingsInsert(req, res) {
 app.post("/api/palata/customer-ratings", (req, res) => {
   handleCustomerRatingsInsert(req, res).catch(err => {
     console.error("[CUSTOMER-RATINGS] insert unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "HANDLER_FAILED" });
   });
 });
 
 // ── GET /api/palata/expert-ratings — query expert ratings ──
+// palata_expert_ratings = customer rates expert.
+//
+// Access rules:
+//   request_id   → ownership check: customer/expert/admin of that request
+//   customer_id  → auth user.id === customer_id OR admin
+//   request_ids  → any authenticated user (own-data context)
+//   no params    → admin only
 
 async function handleExpertRatingsQuery(req, res) {
-  const { request_id, customer_id, request_ids } = req.query;
+  const authUser = await resolveRatingUser(req, res);
+  if (!authUser) return;
 
+  const { request_id, customer_id, request_ids } = req.query;
+  const uid  = authUser.id;
+  const role = authUser.role;
+  const isAdmin = role === "admin";
+
+  // ── Access control ──────────────────────────────────────────────────────────
+  if (request_id) {
+    const rr = await pool.query(
+      "SELECT customer_id, assigned_expert_id FROM public.palata_requests WHERE id = $1 LIMIT 1",
+      [request_id],
+    ).catch(() => ({ rows: [] }));
+    const reqRow = rr.rows[0];
+    if (!reqRow) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+    const isOwner = reqRow.customer_id === uid || reqRow.assigned_expert_id === uid;
+    if (!isAdmin && !isOwner) {
+      const mr = await pool.query(
+        "SELECT 1 FROM public.palata_request_matches WHERE request_id = $1 AND expert_id = $2 LIMIT 1",
+        [request_id, uid],
+      ).catch(() => ({ rows: [] }));
+      if (!mr.rows.length) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+    }
+  } else if (customer_id) {
+    if (!isAdmin && uid !== customer_id) {
+      return res.status(403).json({ success: false, error: "Доступ запрещён." });
+    }
+  } else if (request_ids) {
+    // Own-data context — any authenticated user
+  } else {
+    // No filter — admin only
+    if (!isAdmin) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+  }
+
+  // ── Build query ─────────────────────────────────────────────────────────────
   const conditions = [];
   const params = [];
   let idx = 1;
 
-  if (request_id) {
-    conditions.push(`request_id = $${idx}`);
-    params.push(request_id);
-    idx++;
-  }
-  if (customer_id) {
-    conditions.push(`customer_id = $${idx}`);
-    params.push(customer_id);
-    idx++;
-  }
+  if (request_id) { conditions.push(`request_id = $${idx}`); params.push(request_id); idx++; }
+  if (customer_id) { conditions.push(`customer_id = $${idx}`); params.push(customer_id); idx++; }
   if (request_ids) {
     const ids = String(request_ids).split(",").map(s => s.trim()).filter(Boolean);
-    if (ids.length > 0) {
-      conditions.push(`request_id = ANY($${idx})`);
-      params.push(ids);
-      idx++;
-    }
+    if (ids.length > 0) { conditions.push(`request_id = ANY($${idx})`); params.push(ids); idx++; }
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
@@ -2221,7 +2419,7 @@ async function handleExpertRatingsQuery(req, res) {
     res.json({ success: true, rows });
   } catch (err) {
     console.error("[EXPERT-RATINGS] query failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Ошибка загрузки оценок." });
   } finally {
     client.release();
   }
@@ -2230,17 +2428,75 @@ async function handleExpertRatingsQuery(req, res) {
 app.get("/api/palata/expert-ratings", (req, res) => {
   handleExpertRatingsQuery(req, res).catch(err => {
     console.error("[EXPERT-RATINGS] query unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "HANDLER_FAILED" });
   });
 });
 
-// ── POST /api/palata/expert-ratings — insert an expert rating ──
+// ── POST /api/palata/expert-ratings — customer rates expert ──
+// palata_expert_ratings = customer rates expert.
+//
+// Security:
+//   - Caller must be authenticated as customer role.
+//   - request_id must belong to a request where caller is the customer
+//     (determined from DB, not from browser body).
+//   - expert_id is taken from request.assigned_expert_id in DB — not from body.
+//   - score must be in [1, 5].
+//   - Duplicate rating for same (request, customer) pair is rejected with 409.
+//   - Transaction: rating INSERT + status_event INSERT are atomic.
 
 async function handleExpertRatingsInsert(req, res) {
-  const { request_id, expert_id, customer_id, score, comment } = req.body ?? {};
-  if (!request_id || !expert_id || !customer_id || score == null) {
-    return res.status(400).json({ success: false, error: "MISSING_REQUIRED_FIELDS" });
+  // 1. Auth
+  const authUser = await resolveRatingUser(req, res);
+  if (!authUser) return;
+
+  if (authUser.role !== "customer") {
+    return res.status(403).json({ success: false, error: "Доступ запрещён." });
   }
+  const uid = authUser.id;
+
+  // 2. Parse + validate score
+  const { request_id, score, comment } = req.body ?? {};
+  if (typeof request_id !== "string" || !request_id) {
+    return res.status(400).json({ success: false, error: "Недопустимый запрос." });
+  }
+  if (!validateScore(score, res)) return;
+
+  // 3. Fetch request + ownership check
+  if (!pool) return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+  let reqRow;
+  try {
+    const rr = await pool.query(
+      "SELECT id, customer_id, assigned_expert_id FROM public.palata_requests WHERE id = $1 LIMIT 1",
+      [request_id],
+    );
+    reqRow = rr.rows[0];
+  } catch {
+    return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+  }
+
+  // 403 for both missing and unauthorized — don't reveal foreign request existence
+  if (!reqRow || reqRow.customer_id !== uid) {
+    return res.status(403).json({ success: false, error: "Доступ запрещён." });
+  }
+
+  // 4. Expert determined from DB — not from body
+  const expertId = reqRow.assigned_expert_id;
+  if (!expertId) return res.status(403).json({ success: false, error: "Доступ запрещён." });
+
+  // 5. Duplicate check
+  try {
+    const dup = await pool.query(
+      "SELECT 1 FROM public.palata_expert_ratings WHERE request_id = $1 AND customer_id = $2 LIMIT 1",
+      [request_id, uid],
+    );
+    if (dup.rows.length > 0) {
+      return res.status(409).json({ success: false, error: "Оценка по этой заявке уже сохранена." });
+    }
+  } catch {
+    return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+  }
+
+  // 6. INSERT in transaction (rating + status_event — atomic, unchanged semantics)
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -2249,7 +2505,7 @@ async function handleExpertRatingsInsert(req, res) {
          (request_id, expert_id, customer_id, score, comment)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id`,
-      [request_id, expert_id, customer_id, score, comment ?? null],
+      [request_id, expertId, uid, score, comment ?? null],
     );
     await client.query(
       `INSERT INTO public.palata_status_events
@@ -2262,7 +2518,7 @@ async function handleExpertRatingsInsert(req, res) {
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("[EXPERT-RATINGS] insert failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "INSERT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Ошибка сохранения оценки." });
   } finally {
     client.release();
   }
@@ -2271,7 +2527,7 @@ async function handleExpertRatingsInsert(req, res) {
 app.post("/api/palata/expert-ratings", (req, res) => {
   handleExpertRatingsInsert(req, res).catch(err => {
     console.error("[EXPERT-RATINGS] insert unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "HANDLER_FAILED" });
   });
 });
 

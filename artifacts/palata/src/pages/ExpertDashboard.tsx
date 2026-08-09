@@ -201,7 +201,9 @@ export default function ExpertDashboard() {
 
     // Parallel: check which requests are already rated + fetch customer info
     const [{ data: ratings }, { data: customers }] = await Promise.all([
-      fetch(`/api/palata/customer-ratings?expert_id=${encodeURIComponent(userId)}&request_ids=${encodeURIComponent(reqIds.join(","))}`)
+      fetch(`/api/palata/customer-ratings?expert_id=${encodeURIComponent(userId)}&request_ids=${encodeURIComponent(reqIds.join(","))}`, {
+        headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+      })
         .then(r => r.json())
         .then(b => ({ data: (b.rows ?? []) as { request_id: string }[] }))
         .catch(() => ({ data: [] as { request_id: string }[] })),
@@ -388,11 +390,9 @@ export default function ExpertDashboard() {
     setRatingForm(item.match_id, { kind: "submitting" });
     const insRes = await fetch("/api/palata/customer-ratings", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken() ?? ""}` },
       body: JSON.stringify({
         request_id: item.request_id,
-        customer_id: item.customer_id,
-        expert_id: user.id,
         score: form.score,
         comment: form.comment || null,
       }),
@@ -768,7 +768,9 @@ function MarketTab({ userId, profile, allDirections, liveMatchStatuses }: {
         ? fetchUsers(customerIds).then(rows => ({ data: rows, error: null }))
         : Promise.resolve({ data: [] }),
       customerIds.length > 0
-        ? fetch(`/api/palata/customer-ratings?customer_ids=${encodeURIComponent(customerIds.join(","))}`)
+        ? fetch(`/api/palata/customer-ratings?customer_ids=${encodeURIComponent(customerIds.join(","))}`, {
+            headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+          })
             .then(r => r.json())
             .then(b => ({ data: (b.rows ?? []) as { customer_id: string; score: number }[] }))
             .catch(() => ({ data: [] as { customer_id: string; score: number }[] }))

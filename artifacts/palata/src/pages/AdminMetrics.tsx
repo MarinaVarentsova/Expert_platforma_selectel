@@ -298,11 +298,15 @@ export default function AdminMetrics() {
             .then(b => ({ data: (b.rows ?? []) as { user_id: string; palata_registry_verified: boolean; centrsudexpert_verified: boolean }[], error: null }))
             .catch(() => ({ data: [] as { user_id: string; palata_registry_verified: boolean; centrsudexpert_verified: boolean }[], error: null })),
           Promise.resolve({ data: (metricsBody.matches ?? []) as { request_id: string; expert_id: string; status: string }[] }),
-          fetch("/api/palata/expert-ratings")
+          fetch("/api/palata/expert-ratings", {
+            headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+          })
             .then(r => r.json())
             .then(b => ({ data: (b.rows ?? []) as { score: number }[], error: null }))
             .catch(() => ({ data: [] as { score: number }[], error: null })),
-          fetch("/api/palata/customer-ratings")
+          fetch("/api/palata/customer-ratings", {
+            headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+          })
             .then(r => r.json())
             .then(b => ({ data: (b.rows ?? []) as { score: number }[], error: null }))
             .catch(() => ({ data: [] as { score: number }[], error: null })),

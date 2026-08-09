@@ -154,6 +154,7 @@ export default function CustomerDashboard() {
   const loadRatedRequestIds = async (userId: string) => {
     const res = await fetch(
       `/api/palata/expert-ratings?customer_id=${encodeURIComponent(userId)}`,
+      { headers: { Authorization: `Bearer ${getToken() ?? ""}` } },
     ).then(r => r.json()).catch(() => ({ success: false, rows: [] as { request_id: string }[] }));
     const rows = (res.rows ?? []) as { request_id: string }[];
     setRatedRequestIds(new Set(rows.map(r => r.request_id)));
@@ -181,6 +182,7 @@ export default function CustomerDashboard() {
     // ratedRequestIds для канбан-карточки управляется отдельно через loadRatedRequestIds.
     const ratingsRes = await fetch(
       `/api/palata/expert-ratings?customer_id=${encodeURIComponent(userId)}&request_ids=${encodeURIComponent(reqIds.join(","))}`,
+      { headers: { Authorization: `Bearer ${getToken() ?? ""}` } },
     ).then(r => r.json()).catch(() => ({ success: false, rows: [] as { request_id: string }[] }));
     const ratings = (ratingsRes.rows ?? []) as { request_id: string }[];
 
@@ -254,7 +256,9 @@ export default function CustomerDashboard() {
       .then(rows => setUserPhone((rows[0] as { phone: string | null } | undefined)?.phone ?? null));
 
     // Load avg rating that experts gave to this customer
-    fetch(`/api/palata/customer-ratings?customer_id=${encodeURIComponent(userId)}`)
+    fetch(`/api/palata/customer-ratings?customer_id=${encodeURIComponent(userId)}`, {
+      headers: { Authorization: `Bearer ${getToken() ?? ""}` },
+    })
       .then(r => r.json())
       .then(b => {
         const rows = (b.rows ?? []) as { score: number }[];
@@ -355,11 +359,9 @@ export default function CustomerDashboard() {
     // 1. Insert rating
     const insRes = await fetch("/api/palata/expert-ratings", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken() ?? ""}` },
       body: JSON.stringify({
         request_id: item.request_id,
-        expert_id:  item.assigned_expert_id,
-        customer_id: user.id,
         score:      form.score,
         comment:    form.comment || null,
       }),

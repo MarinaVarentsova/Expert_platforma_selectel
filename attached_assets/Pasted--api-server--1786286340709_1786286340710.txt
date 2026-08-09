@@ -1,0 +1,572 @@
+Работаем ТОЛЬКО в проекте Палаты / api-server.
+
+Нужно ОДНИМ ШАГОМ окончательно закрыть критическую проблему:
+
+POST /api/notify сейчас потенциально позволяет использовать нашу инфраструктуру UniSender для отправки писем посторонними.
+
+Нужно сохранить ВСЕ существующие легитимные уведомления Палаты,
+но полностью исключить возможность произвольной отправки email извне.
+
+ВАЖНО:
+
+НЕ проводить дополнительный аудит.
+НЕ останавливаться после анализа.
+Сразу определить текущую архитектуру → исправить → проверить → вернуть итог.
+
+НЕ менять:
+- бизнес-логику заявок;
+- matching;
+- статусы;
+- Auth Service;
+- AI;
+- Gateway;
+- БД/schema;
+- UniSender API;
+- существующие email templates;
+- UI;
+- rate limiting;
+- другие security-проблемы;
+- ENV автоматически.
+
+НЕ делать commit/push/deploy.
+
+
+==================================================
+ЦЕЛЕВАЯ АРХИТЕКТУРА
+==================================================
+
+Должна стать:
+
+Browser
+→ authenticated Palata backend
+→ проверка пользователя и его прав
+→ backend сам определяет допустимое уведомление и получателя
+→ internal authenticated api-server /api/notify
+→ UniSender
+
+
+НЕ должно быть:
+
+Browser
+→ recipient/email/subject/html
+→ Palata
+→ UniSender
+
+
+==================================================
+1. API-SERVER /api/notify
+==================================================
+
+POST /api/notify в api-server должен быть INTERNAL ONLY.
+
+Защитить его:
+
+NOTIFY_INTERNAL_TOKEN
+
+Header:
+
+x-internal-key
+
+Правильный token:
+→ обработка разрешена.
+
+Нет token / неправильный token:
+
+HTTP 401
+
+{
+  "success": false,
+  "error": "Доступ запрещён."
+}
+
+Если NOTIFY_INTERNAL_TOKEN отсутствует в ENV:
+
+FAIL CLOSED.
+
+HTTP 503
+
+{
+  "success": false,
+  "error": "Сервис временно недоступен. Мы уже работаем над исправлением."
+}
+
+Никаких fallback/default/dev-secret.
+
+Guard должен выполняться ДО:
+- обработки payload;
+- UniSender;
+- любых дорогих операций.
+
+Значение token никогда не логировать.
+
+
+==================================================
+2. PALATA /api/palata/notify
+==================================================
+
+Создать/довести существующий:
+
+POST /api/palata/notify
+
+как защищённый backend endpoint.
+
+Он ОБЯЗАТЕЛЬНО требует:
+
+Authorization: Bearer <token>
+
+Использовать существующую auth-механику Палаты
+через Auth Service /api/auth/me.
+
+Без валидной авторизации:
+
+HTTP 401
+
+{
+  "success": false,
+  "error": "Необходима авторизация."
+}
+
+До api-server / UniSender такой запрос не должен доходить.
+
+
+==================================================
+3. FRONTEND НЕ МОЖЕТ ВЫБИРАТЬ EMAIL
+==================================================
+
+КРИТИЧЕСКОЕ ТРЕБОВАНИЕ:
+
+Browser НЕ должен иметь возможность передавать и определять:
+
+- recipient;
+- recipientEmail;
+- email получателя;
+- to;
+- from;
+- sender;
+- subject;
+- html;
+- произвольный текст письма.
+
+Если эти поля сейчас передаются notifyApi.ts —
+удалить их из browser → backend контракта.
+
+Frontend должен передавать только минимальное событие, например:
+
+{
+  event_type,
+  request_id
+}
+
+и только дополнительные НЕОБХОДИМЫЕ безопасные идентификаторы,
+если они реально нужны существующему сценарию.
+
+НЕ доверять:
+user_id
+role
+email
+из browser body.
+
+
+==================================================
+4. BACKEND САМ ОПРЕДЕЛЯЕТ ПОЛУЧАТЕЛЯ
+==================================================
+
+По:
+
+- authenticated user;
+- request_id;
+- event_type;
+- существующим PostgreSQL данным
+
+Palata backend должен САМ определить:
+
+- разрешено ли пользователю инициировать событие;
+- кому должно уйти письмо;
+- какой шаблон/subject использовать;
+- какие данные допустимо вставить в письмо.
+
+Использовать существующие таблицы/relations.
+
+Не создавать новые таблицы.
+
+
+==================================================
+5. ПРОВЕРКА ПРАВ НА ЗАЯВКУ
+==================================================
+
+Authenticated пользователь не должен иметь возможность:
+
+подставить request_id чужой заявки
+и инициировать по ней уведомление.
+
+Для каждого разрешённого event_type проверить
+существующую роль/связь:
+
+customer
+expert
+admin
+
+и отношение к конкретной заявке.
+
+Примеры:
+
+customer-событие
+→ request.customer_id должен соответствовать authenticated user.
+
+expert-событие
+→ пользователь должен быть допустимым экспертом этой заявки
+по существующей бизнес-логике.
+
+admin
+→ только если текущий сценарий действительно допускает admin.
+
+Не изобретать новые права.
+Использовать существующие правила проекта.
+
+
+==================================================
+6. WHITELIST EVENT TYPES
+==================================================
+
+Разрешить ТОЛЬКО фактически существующие уведомления,
+которые сейчас используются NewRequest.tsx / RequestDetail.tsx.
+
+Создать строгий whitelist.
+
+Произвольный:
+
+event_type = "anything"
+
+должен быть отклонён.
+
+Frontend не может создавать собственные шаблоны писем.
+
+
+==================================================
+7. СОХРАНИТЬ ВСЕ ТЕКУЩИЕ ПИСЬМА
+==================================================
+
+Для каждого существующего call site notify():
+
+сохранить:
+
+- момент отправки;
+- бизнес-событие;
+- фактического получателя;
+- subject;
+- HTML;
+- данные заказа;
+- данные эксперта;
+- текущий результат для пользователя.
+
+Можно изменить только технический путь доставки:
+
+БЫЛО:
+
+frontend
+→ notify с email/content
+
+СТАЛО:
+
+frontend
+→ event_type + request_id
+→ backend определяет email/content
+→ internal api-server
+→ UniSender.
+
+
+==================================================
+8. INTERNAL CALL PALATA → API-SERVER
+==================================================
+
+Palata backend вызывает:
+
+${NOTIFY_SERVICE_URL}/api/notify
+
+и добавляет:
+
+x-internal-key: NOTIFY_INTERNAL_TOKEN
+
+Обе ENV server-side only:
+
+NOTIFY_INTERNAL_TOKEN
+NOTIFY_SERVICE_URL
+
+NOTIFY_INTERNAL_TOKEN должен иметь одинаковое значение
+в Palata и api-server.
+
+НИКОГДА не использовать:
+
+VITE_NOTIFY_INTERNAL_TOKEN
+
+или любой VITE_* secret.
+
+Никакой internal token не должен попадать в browser bundle.
+
+
+==================================================
+9. FIRE-AND-FORGET
+==================================================
+
+Если существующая отправка уведомлений fire-and-forget —
+сохранить поведение.
+
+Не заставлять пользователя ждать ответа UniSender,
+если раньше он не ждал.
+
+НО:
+
+авторизация,
+проверка event_type,
+request ownership
+и построение безопасного server-side payload
+
+должны выполняться ДО ответа клиенту.
+
+То есть нельзя вернуть 202,
+а потом обнаружить, что пользователь вообще не имел права
+инициировать это уведомление.
+
+
+==================================================
+10. ОШИБКИ
+==================================================
+
+Нет auth:
+
+401
+
+{
+  "success": false,
+  "error": "Необходима авторизация."
+}
+
+Нет прав на request/event:
+
+403
+
+{
+  "success": false,
+  "error": "Доступ запрещён."
+}
+
+Неизвестный event_type:
+
+400
+
+{
+  "success": false,
+  "error": "Недопустимый тип уведомления."
+}
+
+Internal notify config отсутствует:
+
+503
+
+{
+  "success": false,
+  "error": "Сервис временно недоступен. Мы уже работаем над исправлением."
+}
+
+Не показывать:
+
+- UniSender;
+- internal token;
+- ENV names пользователю;
+- stack trace;
+- DB details;
+- internal URLs.
+
+
+==================================================
+11. НЕ СЛОМАТЬ FRONTEND
+==================================================
+
+Обновить существующий:
+
+artifacts/palata/src/lib/notifyApi.ts
+
+и его call sites в:
+
+NewRequest.tsx
+RequestDetail.tsx
+
+ТОЛЬКО в объёме нового безопасного контракта.
+
+UI не менять.
+
+Пользовательские сценарии не менять.
+
+
+==================================================
+12. ПРОВЕРКИ
+==================================================
+
+Не отправлять массовые реальные email.
+
+Использовать mock/stub UniSender.
+
+Проверить:
+
+A.
+Прямой POST api-server /api/notify
+без x-internal-key
+→ 401
+→ UniSender НЕ вызван.
+
+B.
+Неверный x-internal-key
+→ 401
+→ UniSender НЕ вызван.
+
+C.
+NOTIFY_INTERNAL_TOKEN отсутствует
+→ 503
+→ fail closed.
+
+D.
+POST /api/palata/notify без Bearer
+→ 401
+→ api-server НЕ вызван.
+
+E.
+Валидный пользователь
++ чужой request_id
+→ 403
+→ письмо НЕ отправлено.
+
+F.
+Произвольный event_type
+→ 400
+→ письмо НЕ отправлено.
+
+G.
+Попытка browser передать:
+
+recipient
+email
+to
+subject
+html
+
+не позволяет изменить фактического получателя/письмо.
+
+Эти поля либо игнорируются,
+либо запрос отклоняется.
+
+H.
+Каждый существующий легитимный notification flow
+→ работает с тем же правильным получателем.
+
+I.
+Frontend bundle:
+NOTIFY_INTERNAL_TOKEN отсутствует.
+
+J.
+UNISENDER_API_KEY остаётся server-side.
+
+K.
+TSC api-server.
+
+L.
+TSC palata.
+
+M.
+Palata build.
+
+N.
+103 repository tests.
+
+
+==================================================
+13. ENV
+==================================================
+
+Код ENV самостоятельно не меняет.
+
+В финальном отчёте указать, что после commit
+мне необходимо вручную добавить в Coolify:
+
+PALATA:
+NOTIFY_INTERNAL_TOKEN
+NOTIFY_SERVICE_URL
+
+API-SERVER:
+NOTIFY_INTERNAL_TOKEN
+
+Не генерировать значения.
+Не показывать примеры реальных secrets.
+
+
+==================================================
+14. ФИНАЛЬНЫЙ ОТЧЁТ
+==================================================
+
+Вернуть ТОЛЬКО:
+
+1. Какие существующие notification event types найдены.
+2. Новый frontend → backend payload.
+3. Как backend определяет получателя каждого event.
+4. Как проверяются права пользователя.
+5. Какие файлы изменены.
+6. Какие ENV мне нужно добавить в Coolify.
+7. Результаты normal-flow.
+8. Результаты security checks.
+9. build/tsc/tests.
+
+Флаги:
+
+DIRECT_API_SERVER_NOTIFY_PROTECTED = YES/NO
+
+PALATA_NOTIFY_REQUIRES_AUTH = YES/NO
+
+FRONTEND_CAN_CHOOSE_RECIPIENT = YES/NO
+FRONTEND_CAN_CHOOSE_SUBJECT = YES/NO
+FRONTEND_CAN_CHOOSE_HTML = YES/NO
+
+FOREIGN_REQUEST_NOTIFICATION_POSSIBLE = YES/NO
+UNKNOWN_EVENT_TYPE_POSSIBLE = YES/NO
+ARBITRARY_EMAIL_RELAY_POSSIBLE = YES/NO
+
+INTERNAL_TOKEN_SERVER_ONLY = YES/NO
+UNISENDER_KEY_SERVER_ONLY = YES/NO
+
+EMAIL_BUSINESS_LOGIC_CHANGED = YES/NO
+DATABASE_CHANGED = YES/NO
+AUTH_CHANGED = YES/NO
+
+REPOSITORY_TESTS = PASS/FAIL
+BUILD = PASS/FAIL
+
+SAFE_TO_COMMIT = YES/NO
+
+SAFE_TO_COMMIT = YES разрешён ТОЛЬКО если:
+
+DIRECT_API_SERVER_NOTIFY_PROTECTED = YES
+PALATA_NOTIFY_REQUIRES_AUTH = YES
+FRONTEND_CAN_CHOOSE_RECIPIENT = NO
+FRONTEND_CAN_CHOOSE_SUBJECT = NO
+FRONTEND_CAN_CHOOSE_HTML = NO
+FOREIGN_REQUEST_NOTIFICATION_POSSIBLE = NO
+UNKNOWN_EVENT_TYPE_POSSIBLE = NO
+ARBITRARY_EMAIL_RELAY_POSSIBLE = NO
+INTERNAL_TOKEN_SERVER_ONLY = YES
+UNISENDER_KEY_SERVER_ONLY = YES
+EMAIL_BUSINESS_LOGIC_CHANGED = NO
+DATABASE_CHANGED = NO
+AUTH_CHANGED = NO
+REPOSITORY_TESTS = PASS
+BUILD = PASS
+
+Если хоть одно условие не выполнено:
+
+SAFE_TO_COMMIT = NO
+
+и указать конкретную причину.
+
+НЕ проводить следующий аудит.
+НЕ предлагать дополнительные улучшения.
+НЕ менять ничего за пределами этого задания.
+НЕ commit.
+НЕ push.
+НЕ deploy.

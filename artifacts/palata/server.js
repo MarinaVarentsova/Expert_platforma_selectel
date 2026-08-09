@@ -6521,14 +6521,17 @@ app.get("/api/palata/action-items/open-by-request", (req, res) => {
   })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
 });
 
-// ── POST /api/palata/notify — internal notify proxy ──────────────────────────
-// Accepts notification payloads from the Palata frontend and forwards them to
-// the api-server with the NOTIFY_INTERNAL_TOKEN shared secret.
-// This keeps the token out of the browser bundle entirely.
+// ── POST /api/palata/notify ────────────────────────────────────────────────────
+// Secure notification endpoint.
 //
-// Fire-and-forget: always responds 202 so the UI never blocks on email delivery.
-// If NOTIFY_SERVICE_URL or NOTIFY_INTERNAL_TOKEN are not configured,
-// the proxy silently skips forwarding (emails are best-effort).
+// Security model:
+//   - Requires Bearer auth (Auth Service + palata_users membership check).
+//   - Accepts only {type, requestId, canStartFrom?} from the browser.
+//   - Frontend cannot choose recipient, email, subject, or HTML.
+//   - Validates event_type, checks request ownership/role before responding.
+//   - Builds all recipient data server-side from PostgreSQL.
+//   - All auth/validation/ownership checks complete BEFORE the 202 response.
+//   - Forward to api-server is fire-and-forget after the response.
 
 const NOTIFY_VALID_TYPES = new Set([
   "request_created", "expert_matched",
@@ -6539,44 +6542,280 @@ const NOTIFY_VALID_TYPES = new Set([
 ]);
 
 app.post("/api/palata/notify", (req, res) => {
-  // Respond immediately — fire-and-forget
-  res.status(202).json({ accepted: true });
-
-  // Async forwarding — never throws to the client
   (async () => {
+    // ── 1. Bearer auth ──────────────────────────────────────────────────────────
+    const authHeader = req.headers.authorization ?? "";
+    if (!authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({ success: false, error: "Необходима авторизация." });
+    }
+    const token = authHeader.slice(7);
+
+    let authUser;
+    try {
+      const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (meRes.status !== 200) {
+        return res.status(401).json({ success: false, error: "Необходима авторизация." });
+      }
+      const meBody = await meRes.json().catch(() => null);
+      if (!meBody?.user?.id) {
+        return res.status(401).json({ success: false, error: "Необходима авторизация." });
+      }
+      if (!pool) {
+        return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+      }
+      const userResult = await pool.query(
+        "SELECT id, email, full_name, role FROM public.palata_users WHERE id = $1 AND is_active = true LIMIT 1",
+        [meBody.user.id],
+      );
+      if (!userResult.rows[0]) {
+        return res.status(401).json({ success: false, error: "Необходима авторизация." });
+      }
+      authUser = userResult.rows[0];
+    } catch {
+      return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+    }
+
+    // ── 2. Parse + validate body ────────────────────────────────────────────────
+    const rawBody = req.body;
+    // Accept single object only; ignore array convention of old API
+    const item = rawBody && typeof rawBody === "object" && !Array.isArray(rawBody)
+      ? rawBody
+      : (Array.isArray(rawBody) ? rawBody[0] : null);
+
+    const { type, requestId, canStartFrom } = item ?? {};
+
+    if (!type || !NOTIFY_VALID_TYPES.has(type)) {
+      return res.status(400).json({ success: false, error: "Недопустимый тип уведомления." });
+    }
+    if (typeof requestId !== "string" || !requestId) {
+      return res.status(400).json({ success: false, error: "Недопустимый тип уведомления." });
+    }
+
+    // ── 3. Fetch request from DB ────────────────────────────────────────────────
+    let reqData;
+    try {
+      const rr = await pool.query(
+        `SELECT r.id, r.customer_id, r.customer_email, r.assigned_expert_id,
+                r.title, r.status,
+                reg.name  AS region_name,
+                ed.name   AS direction_name
+         FROM   public.palata_requests r
+         LEFT JOIN public.palata_regions             reg ON reg.id = r.region_id
+         LEFT JOIN public.palata_expertise_directions ed  ON ed.id  = r.expertise_direction_id
+         WHERE  r.id = $1 LIMIT 1`,
+        [requestId],
+      );
+      reqData = rr.rows[0];
+    } catch {
+      return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+    }
+
+    // 403 (not 404) — do not reveal whether request exists to an unauthorised caller
+    if (!reqData) {
+      return res.status(403).json({ success: false, error: "Доступ запрещён." });
+    }
+
+    const uid      = authUser.id;
+    const userRole = authUser.role;
+    const isCustomer = reqData.customer_id === uid;
+    const isAdmin    = userRole === "admin";
+
+    // Check whether the authenticated expert has any match on this request
+    let hasMatch = false;
+    if (userRole === "expert") {
+      try {
+        const mr = await pool.query(
+          "SELECT 1 FROM public.palata_request_matches WHERE request_id = $1 AND expert_id = $2 LIMIT 1",
+          [requestId, uid],
+        );
+        hasMatch = mr.rows.length > 0;
+      } catch {
+        return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+      }
+    }
+
+    // ── Helpers ────────────────────────────────────────────────────────────────
+    async function getUser(userId) {
+      if (!userId) return null;
+      try {
+        const r = await pool.query(
+          "SELECT id, email, full_name FROM public.palata_users WHERE id = $1 LIMIT 1",
+          [userId],
+        );
+        return r.rows[0] ?? null;
+      } catch { return null; }
+    }
+
+    const reqShortId = reqData.id.slice(0, 8).toUpperCase();
+    const custEmail  = reqData.customer_email || "";
+
+    function mkPayload(recipientEmail, recipientType, extras = {}) {
+      return {
+        type,
+        requestId:      reqData.id,
+        requestShortId: reqShortId,
+        requestTitle:   reqData.title        || "—",
+        expertiseType:  reqData.direction_name || "—",
+        region:         reqData.region_name   || "—",
+        currentStatus:  reqData.status        || "—",
+        recipientEmail,
+        recipientType,
+        ...extras,
+      };
+    }
+
+    // ── 4. Per-event authorisation + server-side recipient determination ─────────
+    const payloads = [];
+
+    if (type === "request_created") {
+      // Customer notifies themselves after creation
+      if (!isCustomer && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      if (custEmail) payloads.push(mkPayload(custEmail, "customer"));
+
+    } else if (type === "expert_proposed") {
+      // Customer's request was matched — notify all proposed experts
+      if (!isCustomer && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      try {
+        const mr = await pool.query(
+          `SELECT rm.expert_id, u.email, u.full_name
+           FROM   public.palata_request_matches rm
+           JOIN   public.palata_users u ON u.id = rm.expert_id
+           WHERE  rm.request_id = $1 AND rm.status = 'proposed'`,
+          [requestId],
+        );
+        for (const m of mr.rows) {
+          if (m.email)
+            payloads.push(mkPayload(m.email, "expert",
+              { expertId: m.expert_id, expertName: m.full_name ?? undefined }));
+        }
+      } catch {
+        return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+      }
+
+    } else if (type === "expert_matched") {
+      // An expert was confirmed for the request — notify customer
+      if (!isCustomer && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      if (custEmail) payloads.push(mkPayload(custEmail, "customer"));
+
+    } else if (type === "contacts_opened_customer") {
+      // Expert opened customer contacts → notify customer
+      if (!hasMatch && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      if (custEmail)
+        payloads.push(mkPayload(custEmail, "customer",
+          { expertId: uid, expertName: authUser.full_name ?? undefined }));
+
+    } else if (type === "contacts_opened_expert") {
+      // Customer opened expert contacts → notify the assigned expert
+      if (!isCustomer && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      if (reqData.assigned_expert_id) {
+        const exp = await getUser(reqData.assigned_expert_id);
+        if (exp?.email)
+          payloads.push(mkPayload(exp.email, "expert",
+            { expertId: exp.id, expertName: exp.full_name ?? undefined }));
+      }
+
+    } else if (type === "expert_can_take") {
+      // Expert confirms proposed start date → notify customer
+      if (!hasMatch && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      // canStartFrom is a plain date string — safe to forward, but sanitise length
+      const safeStart = typeof canStartFrom === "string" && canStartFrom.length <= 64
+        ? canStartFrom : undefined;
+      if (custEmail)
+        payloads.push(mkPayload(custEmail, "customer", {
+          expertId:     uid,
+          expertName:   authUser.full_name ?? undefined,
+          canStartFrom: safeStart,
+        }));
+
+    } else if (type === "request_in_progress") {
+      // Expert takes the work → notify customer
+      if (!hasMatch && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      if (custEmail)
+        payloads.push(mkPayload(custEmail, "customer",
+          { expertId: uid, expertName: authUser.full_name ?? undefined }));
+
+    } else if (type === "request_completed") {
+      // Customer or expert marks completion → notify customer + assigned expert
+      if (!isCustomer && !hasMatch && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      if (custEmail) payloads.push(mkPayload(custEmail, "customer"));
+      if (reqData.assigned_expert_id) {
+        const exp = await getUser(reqData.assigned_expert_id);
+        if (exp?.email)
+          payloads.push(mkPayload(exp.email, "expert",
+            { expertId: exp.id, expertName: exp.full_name ?? undefined }));
+      }
+
+    } else if (type === "request_cancelled") {
+      // Customer or admin cancels → notify customer + assigned expert
+      if (!isCustomer && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      if (custEmail) payloads.push(mkPayload(custEmail, "customer"));
+      if (reqData.assigned_expert_id) {
+        const exp = await getUser(reqData.assigned_expert_id);
+        if (exp?.email)
+          payloads.push(mkPayload(exp.email, "expert",
+            { expertId: exp.id, expertName: exp.full_name ?? undefined }));
+      }
+
+    } else if (type === "taken_by_other") {
+      // Expert took the job; notify all OTHER experts who had responded
+      if (!hasMatch && !isAdmin)
+        return res.status(403).json({ success: false, error: "Доступ запрещён." });
+      try {
+        const om = await pool.query(
+          `SELECT rm.expert_id, u.email, u.full_name
+           FROM   public.palata_request_matches rm
+           JOIN   public.palata_users u ON u.id = rm.expert_id
+           WHERE  rm.request_id = $1
+             AND  rm.expert_id != $2
+             AND  rm.responded_at IS NOT NULL`,
+          [requestId, uid],
+        );
+        for (const m of om.rows) {
+          if (m.email)
+            payloads.push(mkPayload(m.email, "expert",
+              { expertId: m.expert_id, expertName: m.full_name ?? undefined }));
+        }
+      } catch {
+        return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+      }
+    }
+
+    // ── 5. Check notify service config ─────────────────────────────────────────
     const notifyUrl   = process.env["NOTIFY_SERVICE_URL"];
     const notifyToken = process.env["NOTIFY_INTERNAL_TOKEN"];
-
     if (!notifyUrl || !notifyToken) {
-      // Not yet configured in this environment — skip silently
-      console.warn("[NOTIFY-PROXY] NOTIFY_SERVICE_URL or NOTIFY_INTERNAL_TOKEN not set — skipping");
-      return;
+      console.warn("[NOTIFY] NOTIFY_SERVICE_URL or NOTIFY_INTERNAL_TOKEN not configured");
+      return res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
     }
 
-    const body = req.body;
-    const items = Array.isArray(body) ? body : [body];
+    // ── 6. Respond — all security checks are complete ──────────────────────────
+    res.status(202).json({ accepted: payloads.length });
 
-    // Validate event types — drop unknown types before forwarding
-    const safe = items.filter(item =>
-      item && typeof item === "object" && NOTIFY_VALID_TYPES.has(item.type)
-    );
-
-    if (safe.length === 0) return;
-
-    try {
-      await fetch(`${notifyUrl.replace(/\/$/, "")}/api/notify`, {
+    // ── 7. Fire-and-forget: forward to api-server ───────────────────────────────
+    if (payloads.length > 0) {
+      fetch(`${notifyUrl.replace(/\/$/, "")}/api/notify`, {
         method:  "POST",
-        headers: {
-          "Content-Type":  "application/json",
-          "x-internal-key": notifyToken,
-        },
-        body: JSON.stringify(safe),
-      });
-    } catch (err) {
-      // Network error — best-effort, do not surface to client
-      console.warn("[NOTIFY-PROXY] forward failed:", err.message);
+        headers: { "Content-Type": "application/json", "x-internal-key": notifyToken },
+        body:    JSON.stringify(payloads),
+      }).catch(err => console.warn("[NOTIFY] forward failed:", err.message));
     }
-  })();
+
+  })().catch(err => {
+    console.error("[NOTIFY] handler error:", err);
+    if (!res.headersSent) res.status(500).json({ success: false, error: "Внутренняя ошибка." });
+  });
 });
 
 app.use(express.static(STATIC_DIR));

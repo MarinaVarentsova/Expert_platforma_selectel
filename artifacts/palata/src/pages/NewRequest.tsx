@@ -280,46 +280,10 @@ export default function NewRequest() {
       }
 
       // Email notifications (fire-and-forget)
-      const directionName = directions.find(d => d.id === resolvedDirectionId)?.name ?? "—";
-      if (form.customer_email.trim()) {
-        notify({
-          type: "request_created",
-          requestId,
-          requestShortId: requestId.slice(0, 8).toUpperCase(),
-          requestTitle:   autoTitle,
-          expertiseType:  directionName,
-          region:         allRegions.find(r => r.id === form.region_id)?.name ?? "—",
-          currentStatus:  "new",
-          recipientEmail: form.customer_email.trim(),
-          recipientType:  "customer",
-          recipientName:  form.customer_name.trim() || undefined,
-        });
-      }
-
+      // Backend determines recipients, subject, and HTML from its own DB data.
+      notify({ type: "request_created", requestId });
       if (matchedCount > 0) {
-        palataFetch(`/api/palata/requests/${requestId}/matched-experts`, {
-          headers: { Authorization: `Bearer ${getToken() ?? ""}` },
-        }).then(async res => {
-          if (!res.ok) return;
-          const body = await res.json().catch(() => ({ success: false }));
-          if (!body.success || !body.rows?.length) return;
-          notify(
-            (body.rows as { id: string; email: string; full_name: string | null }[]).map(u => ({
-              type:           "expert_proposed" as const,
-              requestId,
-              requestShortId: requestId.slice(0, 8).toUpperCase(),
-              requestTitle:   autoTitle,
-              expertiseType:  directionName,
-              region:         allRegions.find(r => r.id === form.region_id)?.name ?? "—",
-              currentStatus:  "new",
-              recipientEmail: u.email,
-              recipientType:  "expert" as const,
-              recipientName:  u.full_name ?? undefined,
-              expertId:       u.id,
-              expertName:     u.full_name ?? undefined,
-            })),
-          );
-        }).catch(() => {});
+        notify({ type: "expert_proposed", requestId });
       }
 
       setState({ kind: "success", requestId, title: autoTitle, matchedCount });

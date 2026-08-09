@@ -6,7 +6,7 @@ import { fetchUsers } from "@/lib/users";
 import { getToken, palataFetch } from "@/lib/authClient";
 
 import { runMatching } from "@/lib/matching";
-import { notify, type NotifyItem } from "@/lib/notifyApi";
+import { notify } from "@/lib/notifyApi";
 import {
   logEmailTestEvent,
   type ActionItem,
@@ -787,20 +787,6 @@ function Detail({ data, onReload }: { data: LoadedData; onReload: () => void }) 
 
   // Notification helpers
   const customerEmail = r.customer_email || customer?.email || "";
-  const requestShortId = shortId(r.id);
-
-  function mkNotify(override: Partial<NotifyItem> & Pick<NotifyItem, "type" | "recipientEmail" | "recipientType">): NotifyItem {
-    return {
-      requestId:     r.id,
-      requestShortId,
-      requestTitle:  r.title,
-      expertiseType: directionsMap[r.expertise_direction_id ?? ""] ?? r.expertise_type ?? "—",
-      region:        requestRegionName || "—",
-      currentStatus: r.status,
-      ...override,
-    };
-  }
-
   // ── Open action items for this request (current user) ─────────────────────
   const [openRequestItems, setOpenRequestItems] = useState<ActionItem[]>([]);
   useEffect(() => {
@@ -932,13 +918,7 @@ function Detail({ data, onReload }: { data: LoadedData; onReload: () => void }) 
       }
 
       const emailType = newStatus === "completed" ? "request_completed" : "request_cancelled";
-      const payloads: NotifyItem[] = [];
-      if (customerEmail) payloads.push(mkNotify({ type: emailType, recipientEmail: customerEmail, recipientType: "customer", currentStatus: newStatus }));
-      if (assignedExpertId) {
-        const ae = usersMap[assignedExpertId];
-        if (ae?.email) payloads.push(mkNotify({ type: emailType, recipientEmail: ae.email, recipientType: "expert", expertId: assignedExpertId, expertName: ae.full_name ?? undefined, currentStatus: newStatus }));
-      }
-      if (payloads.length) notify(payloads);
+      notify({ type: emailType, requestId: r.id });
       setCustUI({ kind: "idle" });
       onReload();
     } catch (e: unknown) {
@@ -968,10 +948,7 @@ function Detail({ data, onReload }: { data: LoadedData; onReload: () => void }) 
         throw new Error(res.error ?? "Ошибка выполнения операции");
       }
 
-      const expertUser = usersMap[match.expert_id];
-      if (customerEmail) {
-        notify(mkNotify({ type: "expert_can_take", recipientEmail: customerEmail, recipientType: "customer", expertId: match.expert_id, expertName: expertUser?.full_name ?? undefined, canStartFrom: fmtDate(date) }));
-      }
+      notify({ type: "expert_can_take", requestId: r.id, canStartFrom: fmtDate(date) });
       setMS(match.id, { kind: "idle" });
       onReload();
       navigate("/expert?tab=requests");
@@ -1032,15 +1009,8 @@ function Detail({ data, onReload }: { data: LoadedData; onReload: () => void }) 
         throw new Error(res.error ?? "Ошибка выполнения операции");
       }
 
-      const takenExpert = usersMap[match.expert_id];
-      const otherActiveMatches = matches.filter(m => m.id !== match.id && m.responded_at !== null);
-      const payloads: NotifyItem[] = [];
-      if (customerEmail) payloads.push(mkNotify({ type: "request_in_progress", recipientEmail: customerEmail, recipientType: "customer", expertId: match.expert_id, expertName: takenExpert?.full_name ?? undefined, currentStatus: "in_work" }));
-      for (const om of otherActiveMatches) {
-        const oe = usersMap[om.expert_id];
-        if (oe?.email) payloads.push(mkNotify({ type: "taken_by_other", recipientEmail: oe.email, recipientType: "expert", expertId: om.expert_id, expertName: oe.full_name ?? undefined }));
-      }
-      if (payloads.length) notify(payloads);
+      notify({ type: "request_in_progress", requestId: r.id });
+      notify({ type: "taken_by_other",      requestId: r.id });
       setMS(match.id, { kind: "idle" });
       onReload();
       navigate("/expert?tab=requests");
@@ -1071,19 +1041,16 @@ function Detail({ data, onReload }: { data: LoadedData; onReload: () => void }) 
 
       // notify + email — те же получатели и шаблоны, что были раньше,
       // вызываются после успешного COMMIT
-      const completedExpert = usersMap[match.expert_id];
-      const payloads: NotifyItem[] = [];
-      if (customerEmail) payloads.push(mkNotify({ type: "request_completed", recipientEmail: customerEmail, recipientType: "customer", expertId: match.expert_id, expertName: completedExpert?.full_name ?? undefined, currentStatus: "completed" }));
-      if (completedExpert?.email) payloads.push(mkNotify({ type: "request_completed", recipientEmail: completedExpert.email, recipientType: "expert", expertId: match.expert_id, expertName: completedExpert.full_name ?? undefined, currentStatus: "completed" }));
-      if (payloads.length) notify(payloads);
+      notify({ type: "request_completed", requestId: r.id });
 
+      const completedExpertEmail = usersMap[match.expert_id]?.email;
       if (r.customer_id && customerEmail) {
         await logEmailEvent(r.customer_id, customerEmail, "order_completed_rate_expert",
           `Заказ выполнен — оцените эксперта`,
           { request_id: r.id, expert_id: match.expert_id });
       }
-      if (completedExpert?.email) {
-        await logEmailEvent(match.expert_id, completedExpert.email, "order_completed_rate_customer",
+      if (completedExpertEmail) {
+        await logEmailEvent(match.expert_id, completedExpertEmail, "order_completed_rate_customer",
           `Заказ завершён — оцените заказчика`,
           { request_id: r.id });
       }

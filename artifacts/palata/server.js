@@ -89,7 +89,27 @@ async function getConstructionDirection(poolInstance) {
 
 const app = express();
 
-app.use(express.json({ limit: "50mb" }));
+// Route-aware JSON body parser.
+// The two user-facing POST endpoints that accept untrusted input get a strict
+// 64 KB cap applied BEFORE any handler runs and BEFORE the JSON is allocated.
+// All other endpoints keep the existing 50 MB limit unchanged.
+const PROTECTED_BODY_PATHS = new Set([
+  "/api/ai-detect-direction",
+  "/api/palata/requests",
+]);
+app.use((req, res, next) => {
+  const limit = PROTECTED_BODY_PATHS.has(req.path) ? "64kb" : "50mb";
+  express.json({ limit })(req, res, next);
+});
+
+// Intercept body-too-large errors from the parser above and return our own
+// JSON (no Express internals, no stack trace visible to the client).
+app.use((err, req, res, next) => {
+  if (err.status === 413 || err.type === "entity.too.large") {
+    return res.status(413).json({ success: false, error: "Размер запроса превышает допустимый." });
+  }
+  next(err);
+});
 
 async function proxyAuthRequest(req, res) {
   const hasAuthHeader = Boolean(req.headers["authorization"]);

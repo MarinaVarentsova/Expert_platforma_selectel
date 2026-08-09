@@ -1,0 +1,97 @@
+Работаем ТОЛЬКО в Палате.
+
+Текущий rate-limit security fix в целом принимаю.
+
+Есть ОДНА блокирующая проблема перед commit.
+
+Сейчас body limit 64 KB проверяется внутри:
+
+handleAiDetectDirection
+handleCreateRequest
+
+Но проверь текущую глобальную настройку Express JSON parser.
+
+Если всё ещё существует что-то вроде:
+
+express.json({ limit: "50mb" })
+
+то текущая защита 64 KB срабатывает СЛИШКОМ ПОЗДНО:
+Express уже прочитал и распарсил большой body в RAM до входа в handler.
+
+Исправить ТОЛЬКО это.
+
+ЦЕЛЬ:
+
+для:
+
+POST /api/ai-detect-direction
+POST /api/palata/requests
+
+лимит 64 KB должен применяться ДО полноценного JSON parsing/body allocation.
+
+Большой request >64 KB должен быть остановлен на уровне parser/middleware,
+до бизнес-handler и до расходования памяти под большой JSON.
+
+ВАЖНО:
+
+НЕ менять глобальный body limit других endpoints,
+если они реально требуют больший размер.
+
+Предпочтительно сделать route-specific / path-specific body protection
+для этих двух endpoints.
+
+Если архитектура server.js не позволяет route-specific parser
+из-за текущего порядка middleware —
+аккуратно перестроить только порядок body parser для этих двух routes,
+не меняя остальные API.
+
+При >64 KB:
+
+HTTP 413
+
+{
+  "success": false,
+  "error": "Размер запроса превышает допустимый."
+}
+
+НЕ показывать Express entity.too.large / stack trace.
+
+НЕ менять:
+
+- rate limits;
+- user limits;
+- IP limits;
+- Gateway 429/503 passthrough;
+- AI;
+- fallback;
+- создание заявки;
+- Auth;
+- БД;
+- frontend;
+- ENV;
+- остальные endpoints.
+
+После исправления проверить:
+
+1. >64 KB AI request останавливается ДО handler.
+2. >64 KB create-request останавливается ДО handler.
+3. нормальные запросы <64 KB работают.
+4. создание заявки работает как раньше.
+5. AI работает как раньше.
+6. 103 repository tests.
+7. build + tsc.
+
+Вернуть только:
+
+BODY_LIMIT_BEFORE_JSON_PARSE = YES/NO
+GLOBAL_OTHER_ENDPOINT_LIMIT_CHANGED = YES/NO
+AI_NORMAL_FLOW = PASS/FAIL
+CREATE_REQUEST_NORMAL_FLOW = PASS/FAIL
+REPOSITORY_TESTS = PASS/FAIL
+BUILD = PASS/FAIL
+SAFE_TO_COMMIT = YES/NO
+
+Не делать дополнительных аудитов.
+Не предлагать другие улучшения.
+Не commit.
+Не push.

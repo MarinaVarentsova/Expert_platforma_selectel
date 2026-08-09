@@ -1,0 +1,180 @@
+Работаем ТОЛЬКО в Expert_platforma_selectel.
+
+Нужна точечная очистка tracked-файлов GitHub от старых данных и инфраструктурных хвостов.
+
+ВАЖНО:
+- НЕ менять production runtime;
+- НЕ менять бизнес-логику;
+- НЕ менять server.js;
+- НЕ менять frontend;
+- НЕ менять API;
+- НЕ менять БД;
+- НЕ менять ENV;
+- НЕ делать миграции;
+- НЕ устанавливать пакеты;
+- НЕ делать push;
+- сначала только проверить и подготовить безопасное удаление.
+
+ЦЕЛЬ:
+удалить из Git tracking только старые неиспользуемые файлы/артефакты, которые:
+1. содержат реальные персональные данные;
+2. относятся к старым Supabase/Vercel/OpenAI интеграциям;
+3. не используются текущим production-кодом.
+
+ШАГ 1 — найти файл с реальными ПД
+
+По предыдущему аудиту был найден tracked-файл:
+
+attached_assets/Supabase_Snippet_Experts_and_Requests_Matching_Pattern_...csv
+
+в котором есть реальные ФИО/email.
+
+Найди точное имя файла.
+
+Проверь:
+- используется ли он хоть где-то в runtime-коде;
+- импортируется ли;
+- читается ли через fs;
+- referenced ли в build/config/tests;
+- нужен ли он приложению.
+
+Если НЕ используется:
+подготовить его к удалению из Git.
+
+ШАГ 2 — проверить другие tracked-файлы на старые Supabase/Vercel/OpenAI артефакты
+
+Искать ТОЛЬКО tracked-файлы:
+
+Supabase:
+- supabase
+- SUPABASE_URL
+- SUPABASE_KEY
+- VITE_SUPABASE_URL
+- VITE_SUPABASE_ANON_KEY
+- supabase.storage
+- старые Supabase CSV/SQL/TXT/MD snippets
+
+Vercel:
+- vercel
+- vercel.json
+- VERCEL_*
+- @vercel/*
+- старые инструкции/deploy snippets
+
+OpenAI:
+- api.openai.com
+- OPENAI_API_KEY
+- OpenAI SDK
+- new OpenAI
+- gpt-4o-mini
+- старые OpenAI инструкции/snippets/assets
+
+Для каждого найденного файла классифицировать:
+
+A. LIVE_RUNTIME
+B. DOCUMENTATION_CURRENT
+C. OLD_UNUSED_ARTIFACT
+D. PERSONAL_DATA
+E. SAFE_SCHEMA/DDL
+
+Удалять можно ТОЛЬКО:
+C. OLD_UNUSED_ARTIFACT
+D. PERSONAL_DATA
+
+НЕ удалять:
+- рабочий код;
+- актуальные migration/sql schema;
+- README, если он отражает текущую архитектуру;
+- безопасные DDL-схемы без данных;
+- текущие Yandex/AI Gateway контракты;
+- production config.
+
+ШАГ 3 — отдельно проверить attached_assets
+
+Проверить всю директорию:
+attached_assets/
+
+Особенно:
+- csv
+- txt
+- md
+- json
+- sql
+- xlsx
+
+И определить:
+- есть ли реальные ФИО/email/телефон/ИНН;
+- есть ли старые Supabase/Vercel/OpenAI дампы или инструкции;
+- используются ли эти файлы приложением.
+
+Если файл является просто старым приложенным материалом и runtime его не использует — можно удалить.
+
+ШАГ 4 — .gitignore
+
+Если attached_assets или аналогичные папки используются только как временные вложения Replit и не нужны production:
+
+НЕ добавлять всю папку в .gitignore автоматически.
+
+Сначала показать:
+- что именно там лежит;
+- какие файлы реально нужны;
+- какие нет.
+
+Если нужен точечный ignore для dump/export файлов — предложить отдельно.
+
+ШАГ 5 — безопасность удаления
+
+Перед удалением каждого файла подтвердить:
+
+RUNTIME_REFERENCE_COUNT = 0
+BUILD_REFERENCE_COUNT = 0
+TEST_REFERENCE_COUNT = 0
+
+Если есть хотя бы одна реальная ссылка — НЕ удалять и показать её.
+
+ШАГ 6 — после удаления
+
+Выполнить:
+
+git status
+git diff --stat
+
+и grep по tracked-файлам:
+
+supabase
+vercel
+api.openai.com
+OPENAI_API_KEY
+VITE_SUPABASE
+SUPABASE_URL
+
+Но:
+не считать комментарии и исторические commit messages runtime-проблемой.
+
+Затем:
+build
+tsc --noEmit
+tests
+
+НЕ делать push.
+
+ВЕРНУТЬ ОТЧЁТ:
+
+1. Какие файлы с ПД найдены.
+2. Какие из них удалены.
+3. Какие старые Supabase-файлы удалены.
+4. Какие старые Vercel-файлы удалены.
+5. Какие старые OpenAI-файлы удалены.
+6. Что осталось и почему.
+7. Подтверждение, что runtime не затронут.
+8. build/tsc/tests.
+9. git status.
+10. Список файлов, готовых к commit.
+
+Отдельно:
+
+PERSONAL_DATA_IN_TRACKED_FILES = YES/NO
+SUPABASE_RUNTIME = YES/NO
+VERCEL_RUNTIME = YES/NO
+OPENAI_RUNTIME = YES/NO
+PRODUCTION_LOGIC_CHANGED = YES/NO

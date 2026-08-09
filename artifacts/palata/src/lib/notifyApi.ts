@@ -35,7 +35,9 @@ export interface NotifyItem {
   canStartFrom?: string;
 }
 
-const API_NOTIFY = "/api/notify";
+// Routes through the Palata backend proxy — never directly to the api-server.
+// This keeps NOTIFY_INTERNAL_TOKEN out of the browser bundle.
+const API_NOTIFY = "/api/palata/notify";
 
 /**
  * Send one or more email notifications.

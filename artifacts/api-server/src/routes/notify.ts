@@ -20,11 +20,27 @@ const VALID_TYPES: Set<EmailType> = new Set([
 /**
  * POST /api/notify
  *
+ * Internal endpoint — must only be called by the Palata backend.
+ * Protected by NOTIFY_INTERNAL_TOKEN shared secret (fail closed if absent).
+ *
  * Body: NotifyRequest — an array of notification payloads.
  * All notifications are sent/logged; errors are swallowed per-item.
- * Returns 202 immediately — fire-and-forget from the client's perspective.
+ * Returns 202 immediately — fire-and-forget from the caller's perspective.
  */
 router.post("/notify", async (req, res) => {
+  // ── Internal token guard — checked before any body processing ─────────────
+  const internalToken = process.env["NOTIFY_INTERNAL_TOKEN"] ?? "";
+  if (!internalToken) {
+    console.error("[NOTIFY] internal secret missing — endpoint is closed");
+    res.status(503).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
+    return;
+  }
+  const provided = req.headers["x-internal-key"] ?? "";
+  if (provided !== internalToken) {
+    res.status(401).json({ success: false, error: "Доступ запрещён." });
+    return;
+  }
+
   try {
     const body = req.body as unknown;
 

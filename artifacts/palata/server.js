@@ -6521,6 +6521,64 @@ app.get("/api/palata/action-items/open-by-request", (req, res) => {
   })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
 });
 
+// ── POST /api/palata/notify — internal notify proxy ──────────────────────────
+// Accepts notification payloads from the Palata frontend and forwards them to
+// the api-server with the NOTIFY_INTERNAL_TOKEN shared secret.
+// This keeps the token out of the browser bundle entirely.
+//
+// Fire-and-forget: always responds 202 so the UI never blocks on email delivery.
+// If NOTIFY_SERVICE_URL or NOTIFY_INTERNAL_TOKEN are not configured,
+// the proxy silently skips forwarding (emails are best-effort).
+
+const NOTIFY_VALID_TYPES = new Set([
+  "request_created", "expert_matched",
+  "contacts_opened_customer", "contacts_opened_expert",
+  "expert_can_take", "request_in_progress",
+  "request_completed", "request_cancelled",
+  "expert_proposed", "taken_by_other",
+]);
+
+app.post("/api/palata/notify", (req, res) => {
+  // Respond immediately — fire-and-forget
+  res.status(202).json({ accepted: true });
+
+  // Async forwarding — never throws to the client
+  (async () => {
+    const notifyUrl   = process.env["NOTIFY_SERVICE_URL"];
+    const notifyToken = process.env["NOTIFY_INTERNAL_TOKEN"];
+
+    if (!notifyUrl || !notifyToken) {
+      // Not yet configured in this environment — skip silently
+      console.warn("[NOTIFY-PROXY] NOTIFY_SERVICE_URL or NOTIFY_INTERNAL_TOKEN not set — skipping");
+      return;
+    }
+
+    const body = req.body;
+    const items = Array.isArray(body) ? body : [body];
+
+    // Validate event types — drop unknown types before forwarding
+    const safe = items.filter(item =>
+      item && typeof item === "object" && NOTIFY_VALID_TYPES.has(item.type)
+    );
+
+    if (safe.length === 0) return;
+
+    try {
+      await fetch(`${notifyUrl.replace(/\/$/, "")}/api/notify`, {
+        method:  "POST",
+        headers: {
+          "Content-Type":  "application/json",
+          "x-internal-key": notifyToken,
+        },
+        body: JSON.stringify(safe),
+      });
+    } catch (err) {
+      // Network error — best-effort, do not surface to client
+      console.warn("[NOTIFY-PROXY] forward failed:", err.message);
+    }
+  })();
+});
+
 app.use(express.static(STATIC_DIR));
 
 // ─── SPA routing: smart 404 + noindex injection ───────────────────────────────

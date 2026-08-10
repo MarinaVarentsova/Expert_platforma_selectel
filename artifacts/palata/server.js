@@ -89,6 +89,41 @@ async function getConstructionDirection(poolInstance) {
 
 const app = express();
 
+// ── Security headers baseline ─────────────────────────────────────────────────
+// Applied to every response before any route handler.
+// CSP: skipped — Vite bundles inline scripts/styles; a correct CSP requires
+//   nonce injection at build time. Not safe to add blindly.
+// HSTS: skipped — TLS termination is handled by Coolify/Traefik upstream;
+//   enabling HSTS in the app layer without confirming the full chain risks
+//   breaking non-HTTPS dev environments.
+// X-Frame-Options SAMEORIGIN (not DENY) — the frontend embeds iframes
+//   (palata-promo player on Home, payment/docs frame on Register).
+
+app.disable("x-powered-by"); // removes "X-Powered-By: Express" header
+
+app.use((_req, res, next) => {
+  // Prevent MIME-type sniffing — browsers must respect Content-Type
+  res.setHeader("X-Content-Type-Options", "nosniff");
+
+  // Allow framing from same origin only (iframes used in Home + Register pages)
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+
+  // Only send origin when navigating cross-origin; full referrer on same-origin
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+
+  // Disable access to sensitive device APIs not used by this app
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+
+  // Isolate the browsing context to prevent cross-origin opener attacks
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+
+  // Prevent cross-origin reads of same-origin resources
+  // Safe here: all resources (static + API) are served from the same origin
+  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+
+  next();
+});
+
 // Route-aware JSON body parser.
 // The two user-facing POST endpoints that accept untrusted input get a strict
 // 64 KB cap applied BEFORE any handler runs and BEFORE the JSON is allocated.

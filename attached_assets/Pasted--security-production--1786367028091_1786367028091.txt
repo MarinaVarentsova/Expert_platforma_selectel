@@ -1,0 +1,243 @@
+Работаем ТОЛЬКО в проекте Палаты.
+
+Исправляем ОДНУ security-проблему:
+
+в production отсутствует явный безопасный набор HTTP security headers.
+
+Нужно добавить минимальный production security baseline,
+НЕ ломая frontend/API и НЕ вводя агрессивный CSP вслепую.
+
+НЕ проводить общий аудит.
+НЕ менять:
+- Auth Service;
+- api-server;
+- AI Gateway;
+- БД;
+- Prisma;
+- rate limiting;
+- CORS;
+- notify;
+- ratings;
+- AI;
+- frontend business logic;
+- ENV;
+- Docker/Coolify.
+
+НЕ делать commit/push/deploy.
+
+
+==================================================
+1. ПРОВЕРИТЬ ТЕКУЩИЕ HEADERS
+==================================================
+
+Проверить только:
+
+artifacts/palata/server.js
+
+и определить, есть ли уже:
+
+helmet
+Content-Security-Policy
+X-Content-Type-Options
+X-Frame-Options
+Referrer-Policy
+Permissions-Policy
+Strict-Transport-Security
+Cross-Origin-*
+X-Powered-By
+
+Если часть уже есть — не дублировать.
+
+
+==================================================
+2. ДОБАВИТЬ SAFE BASELINE
+==================================================
+
+Для production добавить:
+
+X-Content-Type-Options: nosniff
+
+X-Frame-Options: DENY
+если Палата не используется внутри iframe.
+
+Если iframe реально нужен текущему UI —
+использовать SAMEORIGIN.
+
+Referrer-Policy:
+strict-origin-when-cross-origin
+
+Permissions-Policy:
+camera=(), microphone=(), geolocation=()
+
+Cross-Origin-Opener-Policy:
+same-origin
+
+Cross-Origin-Resource-Policy:
+same-origin
+ТОЛЬКО если не ломает текущие локальные ресурсы.
+
+
+==================================================
+3. X-POWERED-BY
+==================================================
+
+Отключить Express header:
+
+X-Powered-By
+
+через существующий безопасный механизм Express.
+
+После изменения:
+
+X_POWERED_BY_EXPOSED = NO
+
+
+==================================================
+4. CSP
+==================================================
+
+НЕ включать сложный Content-Security-Policy автоматически.
+
+Сначала проверить, не сломает ли CSP:
+
+- Vite/React frontend;
+- inline styles/scripts;
+- локальные fonts;
+- images;
+- palata-promo;
+- существующие assets.
+
+Если безопасно включить простой CSP без изменения frontend —
+можно.
+
+Если есть риск поломки —
+НЕ включать CSP в этой задаче.
+
+CSP_ENABLED = YES/NO
+
+CSP_ENABLED = NO не является ошибкой для этой задачи.
+
+
+==================================================
+5. HSTS
+==================================================
+
+Если production реально работает только по HTTPS через Coolify/Traefik,
+можно включить:
+
+Strict-Transport-Security
+
+Но:
+
+- без preload;
+- без includeSubDomains, если это не требуется.
+
+Если нет уверенности —
+не включать HSTS в этой задаче.
+
+HSTS_ENABLED = YES/NO
+
+
+==================================================
+6. НЕ ЛОМАТЬ ФУНКЦИОНАЛ
+==================================================
+
+После изменения должны работать как раньше:
+
+- login/auth proxy;
+- dashboard;
+- создание заявки;
+- ratings;
+- notify;
+- AI detect;
+- admin;
+- frontend routes;
+- fonts;
+- images;
+- static assets;
+- palata-promo.
+
+Не менять API responses/status codes.
+
+
+==================================================
+7. ПРОВЕРКИ
+==================================================
+
+Проверить production-style headers.
+
+Обязательно:
+
+X-Content-Type-Options
+X-Frame-Options
+Referrer-Policy
+Permissions-Policy
+
+Проверить:
+
+A. Главная страница → 200.
+B. API JSON → работает.
+C. Authorization → работает.
+D. Same-origin frontend → работает.
+E. Fonts/images → работают.
+F. Palata build.
+G. TSC.
+H. 103 repository tests.
+
+
+==================================================
+8. ФИНАЛЬНЫЙ ОТЧЁТ
+==================================================
+
+Вернуть только:
+
+HEADERS_BEFORE =
+HEADERS_AFTER =
+
+SECURITY_HEADERS_ACTIVE = YES/NO
+X_CONTENT_TYPE_OPTIONS = PASS/FAIL
+FRAME_PROTECTION = PASS/FAIL
+REFERRER_POLICY = PASS/FAIL
+PERMISSIONS_POLICY = PASS/FAIL
+X_POWERED_BY_EXPOSED = YES/NO
+
+CSP_ENABLED = YES/NO
+HSTS_ENABLED = YES/NO
+
+AUTH_CHANGED = YES/NO
+CORS_CHANGED = YES/NO
+API_BUSINESS_LOGIC_CHANGED = YES/NO
+DATABASE_CHANGED = YES/NO
+
+FRONTEND_NORMAL_FLOW = PASS/FAIL
+API_NORMAL_FLOW = PASS/FAIL
+REPOSITORY_TESTS = PASS/FAIL
+BUILD = PASS/FAIL
+
+SAFE_TO_COMMIT = YES/NO
+
+SAFE_TO_COMMIT = YES только если:
+
+SECURITY_HEADERS_ACTIVE = YES
+X_CONTENT_TYPE_OPTIONS = PASS
+FRAME_PROTECTION = PASS
+REFERRER_POLICY = PASS
+PERMISSIONS_POLICY = PASS
+X_POWERED_BY_EXPOSED = NO
+
+AUTH_CHANGED = NO
+CORS_CHANGED = NO
+API_BUSINESS_LOGIC_CHANGED = NO
+DATABASE_CHANGED = NO
+
+FRONTEND_NORMAL_FLOW = PASS
+API_NORMAL_FLOW = PASS
+REPOSITORY_TESTS = PASS
+BUILD = PASS
+
+Не проводить дополнительный аудит.
+Не предлагать новые улучшения.
+Не менять ничего сверх задачи.
+Не commit.
+Не push.
+Не deploy.

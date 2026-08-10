@@ -111,6 +111,64 @@ app.use((err, req, res, next) => {
   next(err);
 });
 
+// ── Upstream timeout helpers ────────────────────────────────────────────────────
+// Added to prevent Palata backend from holding connections/slots when an upstream
+// service (Auth Service, AI Gateway) hangs.
+
+/** Thrown when an upstream service doesn't respond within the configured timeout. */
+class UpstreamTimeoutError extends Error {
+  constructor(service, userMessage) {
+    super(`[PALATA_UPSTREAM_TIMEOUT] service=${service}`);
+    this.name = "UpstreamTimeoutError";
+    this.service = service;
+    this.userMessage = userMessage;
+  }
+}
+
+/**
+ * fetch() with AbortController timeout.
+ * Throws UpstreamTimeoutError (not AbortError) on timeout — callers can distinguish it.
+ * Timer is always cleared in finally — no timer leak after success/error.
+ * @param {string} url
+ * @param {RequestInit} init
+ * @param {number} ms  timeout in milliseconds
+ * @param {string} service  e.g. "auth" or "ai-gateway"
+ * @param {string} userMessage  safe message to surface in HTTP 503 response
+ */
+async function fetchWithTimeout(url, init, ms, service, userMessage) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err.name === "AbortError") {
+      console.warn(`[PALATA_UPSTREAM_TIMEOUT] service=${service}`);
+      throw new UpstreamTimeoutError(service, userMessage);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Auth Service /api/auth/me with 5-second timeout.
+ * Throws UpstreamTimeoutError if Auth Service doesn't respond in time.
+ * @param {string} token  Bearer token value (without "Bearer " prefix)
+ */
+function fetchAuthMe(token) {
+  return fetchWithTimeout(
+    `${AUTH_SERVICE_URL}/api/auth/me`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    },
+    5_000,
+    "auth",
+    "Сервис временно недоступен. Мы уже работаем над исправлением.",
+  );
+}
+
 async function proxyAuthRequest(req, res) {
   const hasAuthHeader = Boolean(req.headers["authorization"]);
 
@@ -142,11 +200,16 @@ async function proxyAuthRequest(req, res) {
 
   let upstream;
   try {
-    upstream = await fetch(upstreamUrl, init);
+    upstream = await fetchWithTimeout(upstreamUrl, init, 5_000, "auth", "Сервис временно недоступен. Мы уже работаем над исправлением.");
   } catch (err) {
+    if (err instanceof UpstreamTimeoutError) {
+      console.warn("[AUTH-PROXY] timeout forwarding to auth service");
+      res.status(503).json({ success: false, error: err.userMessage });
+      return;
+    }
     const stack = err instanceof Error ? err.stack : String(err);
     console.error("[AUTH-PROXY] ERROR stack =", stack);
-    res.status(502).json({ success: false, error: `Auth service unreachable: ${String(err)}` });
+    res.status(502).json({ success: false, error: "Сервис временно недоступен. Мы уже работаем над исправлением." });
     return;
   }
 
@@ -332,13 +395,7 @@ async function handlePalataUserMe(req, res) {
   let meBody;
   let meStatus;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    const meRes = await fetchAuthMe(token);
     meStatus = meRes.status;
     const meText = await meRes.text();
     try {
@@ -455,10 +512,7 @@ async function handleUsersList(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -548,6 +602,7 @@ async function handleUsersList(req, res) {
 
 app.get("/api/palata/users", (req, res) => {
   handleUsersList(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[USERS] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -566,10 +621,7 @@ async function handleUpdateMe(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -604,6 +656,7 @@ async function handleUpdateMe(req, res) {
 
 app.put("/api/palata/users/me", (req, res) => {
   handleUpdateMe(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[USERS/ME] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -621,10 +674,7 @@ async function handleAdminUpdateUser(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -670,6 +720,7 @@ async function handleAdminUpdateUser(req, res) {
 
 app.put("/api/palata/admin/users/:userId", (req, res) => {
   handleAdminUpdateUser(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ADMIN/USERS] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -685,10 +736,7 @@ async function requireAdmin(req) {
   let meBody;
   let meStatus;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     meStatus = meRes.status;
     const meText = await meRes.text();
     try {
@@ -1397,6 +1445,7 @@ app.post("/api/palata/expert-register/save-regions", (req, res) => {
       client.release();
     }
   })().catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGISTER] save-regions unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "UNHANDLED", message: String(err) });
   });
@@ -1436,6 +1485,7 @@ app.post("/api/palata/expert-register/save-directions", (req, res) => {
       client.release();
     }
   })().catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGISTER] save-directions unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "UNHANDLED", message: String(err) });
   });
@@ -1485,6 +1535,7 @@ app.post("/api/palata/expert-register/save-certificates", (req, res) => {
       client.release();
     }
   })().catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGISTER] save-certificates unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "UNHANDLED", message: String(err) });
   });
@@ -1624,6 +1675,7 @@ async function handleExpertProfileUpsert(req, res) {
 
 app.get("/api/palata/expert-profile", (req, res) => {
   handleExpertProfileList(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-PROFILE] error", { stage: "unhandled_list", stack: err.stack });
     res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
   });
@@ -1631,6 +1683,7 @@ app.get("/api/palata/expert-profile", (req, res) => {
 
 app.get("/api/palata/expert-profile/:userId", (req, res) => {
   handleExpertProfileGet(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-PROFILE] error", { stage: "unhandled_get", stack: err.stack });
     res.status(500).json({ success: false, error: "GET_PROFILE_FAILED", message: String(err) });
   });
@@ -1638,6 +1691,7 @@ app.get("/api/palata/expert-profile/:userId", (req, res) => {
 
 app.post("/api/palata/expert-profile", (req, res) => {
   handleExpertProfileUpsert(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-PROFILE] error", { stage: "unhandled_upsert", stack: err.stack });
     res.status(500).json({ success: false, error: "PROFILE_UPSERT_FAILED", message: String(err) });
   });
@@ -1704,10 +1758,7 @@ async function handleExpertRegionsReplace(req, res) {
   let meBody;
   let meStatus;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     meStatus = meRes.status;
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
@@ -1760,6 +1811,7 @@ async function handleExpertRegionsReplace(req, res) {
 
 app.get("/api/palata/expert-regions", (req, res) => {
   handleExpertRegionsList(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGIONS] error", { stage: "unhandled_list", stack: err.stack });
     res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
   });
@@ -1767,6 +1819,7 @@ app.get("/api/palata/expert-regions", (req, res) => {
 
 app.get("/api/palata/expert-regions/:expertId", (req, res) => {
   handleExpertRegionsGet(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGIONS] error", { stage: "unhandled_get", stack: err.stack });
     res.status(500).json({ success: false, error: "GET_REGIONS_FAILED", message: String(err) });
   });
@@ -1774,6 +1827,7 @@ app.get("/api/palata/expert-regions/:expertId", (req, res) => {
 
 app.post("/api/palata/expert-regions", (req, res) => {
   handleExpertRegionsReplace(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGIONS] error", { stage: "unhandled_replace", stack: err.stack });
     res.status(500).json({ success: false, error: "REPLACE_FAILED", message: String(err) });
   });
@@ -1840,10 +1894,7 @@ async function handleExpertDirectionsReplace(req, res) {
   let meBody;
   let meStatus;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     meStatus = meRes.status;
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
@@ -1896,6 +1947,7 @@ async function handleExpertDirectionsReplace(req, res) {
 
 app.get("/api/palata/expert-directions", (req, res) => {
   handleExpertDirectionsList(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-DIRECTIONS] error", { stage: "unhandled_list", stack: err.stack });
     res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
   });
@@ -1903,6 +1955,7 @@ app.get("/api/palata/expert-directions", (req, res) => {
 
 app.get("/api/palata/expert-directions/:expertId", (req, res) => {
   handleExpertDirectionsGet(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-DIRECTIONS] error", { stage: "unhandled_get", stack: err.stack });
     res.status(500).json({ success: false, error: "GET_DIRECTIONS_FAILED", message: String(err) });
   });
@@ -1910,6 +1963,7 @@ app.get("/api/palata/expert-directions/:expertId", (req, res) => {
 
 app.post("/api/palata/expert-directions", (req, res) => {
   handleExpertDirectionsReplace(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-DIRECTIONS] error", { stage: "unhandled_replace", stack: err.stack });
     res.status(500).json({ success: false, error: "REPLACE_FAILED", message: String(err) });
   });
@@ -2006,10 +2060,7 @@ async function handleExpertCertificateReplace(req, res) {
   let meBody;
   let meStatus;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     meStatus = meRes.status;
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
@@ -2071,6 +2122,7 @@ async function handleExpertCertificateReplace(req, res) {
 
 app.get("/api/palata/expert-certificate", (req, res) => {
   handleExpertCertificateList(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-CERT] error", { stage: "unhandled_list", stack: err.stack });
     res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
   });
@@ -2078,6 +2130,7 @@ app.get("/api/palata/expert-certificate", (req, res) => {
 
 app.get("/api/palata/expert-certificate/:expertId", (req, res) => {
   handleExpertCertificateGet(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-CERT] error", { stage: "unhandled_get", stack: err.stack });
     res.status(500).json({ success: false, error: "GET_CERT_FAILED", message: String(err) });
   });
@@ -2085,6 +2138,7 @@ app.get("/api/palata/expert-certificate/:expertId", (req, res) => {
 
 app.post("/api/palata/expert-certificate", (req, res) => {
   handleExpertCertificateReplace(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-CERT] error", { stage: "unhandled_replace", stack: err.stack });
     res.status(500).json({ success: false, error: "REPLACE_FAILED", message: String(err) });
   });
@@ -2101,10 +2155,7 @@ async function resolveRatingUser(req, res) {
   }
   const token = authHeader.slice(7);
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     if (meRes.status !== 200) {
       res.status(401).json({ success: false, error: "Необходима авторизация." });
       return null;
@@ -2234,6 +2285,7 @@ async function handleCustomerRatingsQuery(req, res) {
 
 app.get("/api/palata/customer-ratings", (req, res) => {
   handleCustomerRatingsQuery(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[CUSTOMER-RATINGS] query unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED" });
   });
@@ -2346,6 +2398,7 @@ async function handleCustomerRatingsInsert(req, res) {
 
 app.post("/api/palata/customer-ratings", (req, res) => {
   handleCustomerRatingsInsert(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[CUSTOMER-RATINGS] insert unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED" });
   });
@@ -2429,6 +2482,7 @@ async function handleExpertRatingsQuery(req, res) {
 
 app.get("/api/palata/expert-ratings", (req, res) => {
   handleExpertRatingsQuery(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-RATINGS] query unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED" });
   });
@@ -2528,6 +2582,7 @@ async function handleExpertRatingsInsert(req, res) {
 
 app.post("/api/palata/expert-ratings", (req, res) => {
   handleExpertRatingsInsert(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-RATINGS] insert unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED" });
   });
@@ -2568,6 +2623,7 @@ async function handleEmailEventInsert(req, res) {
 
 app.post("/api/palata/email-events", (req, res) => {
   handleEmailEventInsert(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EMAIL-EVENTS] insert unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -2589,10 +2645,7 @@ async function handleEmailEventsQuery(req, res) {
     let meBody;
     let meStatus;
     try {
-      const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-        method: "GET",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      });
+      const meRes = await fetchAuthMe(token);
       meStatus = meRes.status;
       const meText = await meRes.text();
       try { meBody = JSON.parse(meText); } catch { meBody = null; }
@@ -2707,6 +2760,7 @@ async function handleEmailEventsQuery(req, res) {
 
 app.get("/api/palata/email-events", (req, res) => {
   handleEmailEventsQuery(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EMAIL-EVENTS] query unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -2742,6 +2796,7 @@ async function handleSpecialtyCodesLookup(req, res) {
 
 app.get("/api/palata/specialty-codes", (req, res) => {
   handleSpecialtyCodesLookup(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[SPECIALTY-CODES] unhandled error", { stack: err.stack });
     res.status(500).json({ success: false, error: "LOOKUP_FAILED", message: String(err) });
   });
@@ -2773,6 +2828,7 @@ async function handleCertificatesLookup(req, res) {
 
 app.get("/api/palata/certificates", (req, res) => {
   handleCertificatesLookup(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[CERTIFICATES] unhandled error", { stack: err.stack });
     res.status(500).json({ success: false, error: "LOOKUP_FAILED", message: String(err) });
   });
@@ -2799,6 +2855,7 @@ async function handleRegionsList(_req, res) {
 
 app.get("/api/palata/regions", (_req, res) => {
   handleRegionsList(_req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REGIONS] unhandled error", { stack: err.stack });
     res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
   });
@@ -2826,6 +2883,7 @@ async function handleExpertiseDirectionsList(_req, res) {
 
 app.get("/api/palata/expertise-directions", (_req, res) => {
   handleExpertiseDirectionsList(_req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERTISE-DIRECTIONS] unhandled error", { stack: err.stack });
     res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
   });
@@ -2844,10 +2902,7 @@ async function handleRequestDetail(req, res) {
   // 2. Verify token via /api/auth/me
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -2955,6 +3010,7 @@ async function handleRequestDetail(req, res) {
 
 app.get("/api/palata/requests/:requestId/detail", (req, res) => {
   handleRequestDetail(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUEST-DETAIL] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -2971,10 +3027,7 @@ async function handleTakeWork(req, res) {
   // 2. Verify token
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -3211,6 +3264,7 @@ async function handleTakeWork(req, res) {
 
 app.post("/api/palata/requests/:requestId/take-work", (req, res) => {
   handleTakeWork(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[TAKE-WORK] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -3227,10 +3281,7 @@ async function handleCompleteWork(req, res) {
   // 2. Verify token → get expertId
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -3360,6 +3411,7 @@ async function handleCompleteWork(req, res) {
 
 app.post("/api/palata/requests/:requestId/complete", (req, res) => {
   handleCompleteWork(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[COMPLETE-WORK] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -3376,10 +3428,7 @@ async function handleSelectExpert(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -3605,6 +3654,7 @@ async function handleSelectExpert(req, res) {
 
 app.post("/api/palata/requests/:requestId/select-expert", (req, res) => {
   handleSelectExpert(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[SELECT-EXPERT] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -3619,10 +3669,7 @@ async function handleRunMatching(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -3943,6 +3990,7 @@ async function handleRunMatching(req, res) {
 
 app.post("/api/palata/requests/:requestId/matching/run", (req, res) => {
   handleRunMatching(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[RUN-MATCHING] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -3957,10 +4005,7 @@ async function handleDeclineRequest(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -4171,6 +4216,7 @@ async function handleDeclineRequest(req, res) {
 
 app.post("/api/palata/requests/:requestId/decline", (req, res) => {
   handleDeclineRequest(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[DECLINE-REQUEST] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4185,10 +4231,7 @@ async function handleApplyMarket(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -4301,6 +4344,7 @@ async function handleApplyMarket(req, res) {
 
 app.post("/api/palata/requests/:requestId/apply-market", (req, res) => {
   handleApplyMarket(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[APPLY-MARKET] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4315,10 +4359,7 @@ async function handleCheckStartDate(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -4379,6 +4420,7 @@ async function handleCheckStartDate(req, res) {
 
 app.post("/api/palata/requests/:requestId/start-date/check", (req, res) => {
   handleCheckStartDate(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[CHECK-START-DATE] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4393,10 +4435,7 @@ async function handleApprovStartDate(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -4509,6 +4548,7 @@ async function handleApprovStartDate(req, res) {
 
 app.post("/api/palata/requests/:requestId/start-date/approve", (req, res) => {
   handleApprovStartDate(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[APPROVE-START-DATE] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4523,10 +4563,7 @@ async function handleDeclineStartDate(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -4648,6 +4685,7 @@ async function handleDeclineStartDate(req, res) {
 
 app.post("/api/palata/requests/:requestId/start-date/decline", (req, res) => {
   handleDeclineStartDate(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[DECLINE-START-DATE] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4662,10 +4700,7 @@ async function handleCustomerRequests(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -4697,6 +4732,7 @@ async function handleCustomerRequests(req, res) {
 
 app.get("/api/palata/requests/customer", (req, res) => {
   handleCustomerRequests(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[CUSTOMER-REQUESTS] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4711,10 +4747,7 @@ async function handleExpertMatches(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -4764,6 +4797,7 @@ async function handleExpertMatches(req, res) {
 
 app.get("/api/palata/requests/expert/matches", (req, res) => {
   handleExpertMatches(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-MATCHES] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4778,10 +4812,7 @@ async function handleExpertMarket(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -4821,6 +4852,7 @@ async function handleExpertMarket(req, res) {
 
 app.get("/api/palata/requests/expert/market", (req, res) => {
   handleExpertMarket(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-MARKET] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4849,6 +4881,7 @@ async function handleAdminRequests(req, res) {
 
 app.get("/api/palata/admin/requests", (req, res) => {
   handleAdminRequests(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ADMIN-REQUESTS] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -4885,10 +4918,7 @@ async function handleCreateRequest(req, res) {
   if (hasToken) {
     const token = authHeader.slice(7);
     try {
-      const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-        method: "GET",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      });
+      const meRes = await fetchAuthMe(token);
       const meBody = await meRes.json().catch(() => null);
       if (meRes.status === 200 && meBody?.success === true && meBody?.user?.id) {
         customerId = meBody.user.id;
@@ -5061,6 +5091,7 @@ async function handleCreateRequest(req, res) {
 
 app.post("/api/palata/requests", (req, res) => {
   handleCreateRequest(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUEST-CREATE] unhandled error", { stack: err.stack });
     res.status(500).json({ success: false, error: "REQUEST_CREATE_FAILED", message: String(err) });
   });
@@ -5079,10 +5110,7 @@ async function handleRequestsList(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -5145,6 +5173,7 @@ async function handleRequestsList(req, res) {
 
 app.get("/api/palata/requests", (req, res) => {
   handleRequestsList(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUESTS-LIST] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -5162,10 +5191,7 @@ async function handleAdminMetrics(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -5213,6 +5239,7 @@ async function handleAdminMetrics(req, res) {
 
 app.get("/api/palata/admin/requests/metrics", (req, res) => {
   handleAdminMetrics(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ADMIN-METRICS] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -5230,10 +5257,7 @@ async function handleRequestContacts(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -5270,6 +5294,7 @@ async function handleRequestContacts(req, res) {
 
 app.get("/api/palata/request-contacts", (req, res) => {
   handleRequestContacts(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUEST-CONTACTS] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -5284,7 +5309,7 @@ async function handlePatchRequest(req, res) {
   const token = authHeader.slice(7);
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, { method: "GET", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text(); try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) return res.status(401).json({ success: false, error: "INVALID_TOKEN" });
   } catch (err) { console.error("[PATCH-REQUEST] auth/me unreachable", { stack: err.stack }); return res.status(502).json({ success: false, error: "AUTH_SERVICE_UNREACHABLE" }); }
@@ -5312,7 +5337,7 @@ async function handlePatchRequest(req, res) {
   finally { client.release(); }
 }
 app.patch("/api/palata/requests/:requestId", (req, res) => {
-  handlePatchRequest(req, res).catch(err => { console.error("[PATCH-REQUEST] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handlePatchRequest(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[PATCH-REQUEST] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── POST /api/palata/requests/:requestId/customer-complete ────────────────────
@@ -5324,7 +5349,7 @@ async function handleCustomerComplete(req, res) {
   const token = authHeader.slice(7);
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, { method: "GET", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text(); try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) return res.status(401).json({ success: false, error: "INVALID_TOKEN" });
   } catch (err) { console.error("[CUSTOMER-COMPLETE] auth/me unreachable", { stack: err.stack }); return res.status(502).json({ success: false, error: "AUTH_SERVICE_UNREACHABLE" }); }
@@ -5356,7 +5381,7 @@ async function handleCustomerComplete(req, res) {
   finally { client.release(); }
 }
 app.post("/api/palata/requests/:requestId/customer-complete", (req, res) => {
-  handleCustomerComplete(req, res).catch(err => { console.error("[CUSTOMER-COMPLETE] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleCustomerComplete(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CUSTOMER-COMPLETE] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── POST /api/palata/requests/:requestId/cancel — customer cancels ─────────────
@@ -5368,7 +5393,7 @@ async function handleCustomerCancel(req, res) {
   const token = authHeader.slice(7);
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, { method: "GET", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text(); try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) return res.status(401).json({ success: false, error: "INVALID_TOKEN" });
   } catch (err) { console.error("[CUSTOMER-CANCEL] auth/me unreachable", { stack: err.stack }); return res.status(502).json({ success: false, error: "AUTH_SERVICE_UNREACHABLE" }); }
@@ -5436,7 +5461,7 @@ async function handleCustomerCancel(req, res) {
   } finally { client.release(); }
 }
 app.post("/api/palata/requests/:requestId/cancel", (req, res) => {
-  handleCustomerCancel(req, res).catch(err => { console.error("[CUSTOMER-CANCEL] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleCustomerCancel(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CUSTOMER-CANCEL] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── POST /api/palata/requests/:requestId/can-start — expert proposes start date ─
@@ -5448,7 +5473,7 @@ async function handleExpertCanStart(req, res) {
   const token = authHeader.slice(7);
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, { method: "GET", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text(); try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) return res.status(401).json({ success: false, error: "INVALID_TOKEN" });
   } catch (err) { console.error("[CAN-START] auth/me unreachable", { stack: err.stack }); return res.status(502).json({ success: false, error: "AUTH_SERVICE_UNREACHABLE" }); }
@@ -5531,7 +5556,7 @@ async function handleExpertCanStart(req, res) {
   } finally { client.release(); }
 }
 app.post("/api/palata/requests/:requestId/can-start", (req, res) => {
-  handleExpertCanStart(req, res).catch(err => { console.error("[CAN-START] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleExpertCanStart(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CAN-START] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── Admin helper ───────────────────────────────────────────────────────────────
@@ -5542,7 +5567,7 @@ async function requireAdminCaller(req, res) {
   const token = authHeader.slice(7);
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, { method: "GET", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text(); try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) { res.status(401).json({ success: false, error: "INVALID_TOKEN" }); return null; }
   } catch { res.status(502).json({ success: false, error: "AUTH_SERVICE_UNREACHABLE" }); return null; }
@@ -5576,7 +5601,7 @@ async function handleAdminSetStatus(req, res) {
   finally { client.release(); }
 }
 app.post("/api/palata/admin/requests/:requestId/status", (req, res) => {
-  handleAdminSetStatus(req, res).catch(err => { console.error("[ADMIN-SET-STATUS] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminSetStatus(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-SET-STATUS] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── POST /api/palata/admin/requests/:requestId/assign ────────────────────────
@@ -5604,7 +5629,7 @@ async function handleAdminAssignExpert(req, res) {
   finally { client.release(); }
 }
 app.post("/api/palata/admin/requests/:requestId/assign", (req, res) => {
-  handleAdminAssignExpert(req, res).catch(err => { console.error("[ADMIN-ASSIGN] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminAssignExpert(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-ASSIGN] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── POST /api/palata/admin/requests/:requestId/rematch ────────────────────────
@@ -5631,7 +5656,7 @@ async function handleAdminRematch(req, res) {
   finally { client.release(); }
 }
 app.post("/api/palata/admin/requests/:requestId/rematch", (req, res) => {
-  handleAdminRematch(req, res).catch(err => { console.error("[ADMIN-REMATCH] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminRematch(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-REMATCH] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── POST /api/palata/admin/requests/:requestId/comment ───────────────────────
@@ -5654,7 +5679,7 @@ async function handleAdminAddComment(req, res) {
   } catch (err) { console.error("[ADMIN-COMMENT] failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) }); }
 }
 app.post("/api/palata/admin/requests/:requestId/comment", (req, res) => {
-  handleAdminAddComment(req, res).catch(err => { console.error("[ADMIN-COMMENT] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminAddComment(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-COMMENT] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── POST /api/palata/admin/requests/:requestId/close ─────────────────────────
@@ -5679,7 +5704,7 @@ async function handleAdminCloseRequest(req, res) {
   finally { client.release(); }
 }
 app.post("/api/palata/admin/requests/:requestId/close", (req, res) => {
-  handleAdminCloseRequest(req, res).catch(err => { console.error("[ADMIN-CLOSE] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminCloseRequest(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-CLOSE] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
 });
 
 // ── GET /api/palata/action-items/me — active action items for current user ──
@@ -5694,10 +5719,7 @@ async function handleActionItemsMe(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -5758,6 +5780,7 @@ async function handleActionItemsMe(req, res) {
 
 app.get("/api/palata/action-items/me", (req, res) => {
   handleActionItemsMe(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ACTION-ITEMS-ME] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -5775,10 +5798,7 @@ async function handleActionItemResolve(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -5810,6 +5830,7 @@ async function handleActionItemResolve(req, res) {
 
 app.post("/api/palata/action-items/:id/resolve", (req, res) => {
   handleActionItemResolve(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ACTION-ITEMS-RESOLVE] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -5827,10 +5848,7 @@ async function handleActionItemsCounts(req, res) {
 
   let meBody;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     const meText = await meRes.text();
     try { meBody = JSON.parse(meText); } catch { meBody = null; }
     if (meRes.status !== 200 || !meBody?.success || !meBody.user?.id) {
@@ -5862,6 +5880,7 @@ async function handleActionItemsCounts(req, res) {
 
 app.get("/api/palata/action-items/counts", (req, res) => {
   handleActionItemsCounts(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ACTION-ITEMS-COUNTS] unhandled", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -5960,9 +5979,25 @@ async function handleAiDetectDirection(req, res) {
     });
   }
 
-  // ── Primary: AI Gateway ───────────────────────────────────────────────────
+  // ── Primary: AI Gateway (20-second timeout) ───────────────────────────────
+  // Palata timeout (20 s) > Gateway's internal Yandex timeout (15 s),
+  // so the Gateway's own 503 response arrives before we abort.
   console.log("[AI-PROD] sending request to AI Gateway");
-  const result = await detectDirection(description, allowedDirections, gatewayToken);
+  const aiController = new AbortController();
+  const aiTimer = setTimeout(() => aiController.abort(), 20_000);
+  let result;
+  try {
+    result = await detectDirection(description, allowedDirections, gatewayToken, aiController.signal);
+  } catch (err) {
+    clearTimeout(aiTimer);
+    if (err.name === "AbortError") {
+      console.warn("[PALATA_UPSTREAM_TIMEOUT] service=ai-gateway");
+      return res.status(503).json({ success: false, error: "Сервис временно недоступен. Попробуйте снова через несколько минут." });
+    }
+    throw err;
+  } finally {
+    clearTimeout(aiTimer);
+  }
   console.log("[AI-PROD] AI Gateway HTTP status=" + result.httpStatus);
 
   // AI error handling
@@ -6237,6 +6272,7 @@ function _buildSuccessResponse(res, userId, role, counts, fileResults) {
 
 app.post("/api/palata/admin/users/:userId/delete", (req, res) => {
   handleAdminDeleteUser(req, res).catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ADMIN-DELETE-USER] unhandled error", { stack: err.stack });
     res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
   });
@@ -6453,10 +6489,7 @@ async function requireAuth(req) {
   const token = authHeader.slice(7);
   let meBody; let meStatus;
   try {
-    const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-    });
+    const meRes = await fetchAuthMe(token);
     meStatus = meRes.status;
     try { meBody = await meRes.json(); } catch { meBody = null; }
   } catch {
@@ -6810,10 +6843,7 @@ app.post("/api/palata/notify", (req, res) => {
 
     let authUser;
     try {
-      const meRes = await fetch(`${AUTH_SERVICE_URL}/api/auth/me`, {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const meRes = await fetchAuthMe(token);
       if (meRes.status !== 200) {
         return res.status(401).json({ success: false, error: "Необходима авторизация." });
       }
@@ -7071,6 +7101,7 @@ app.post("/api/palata/notify", (req, res) => {
     }
 
   })().catch(err => {
+    if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[NOTIFY] handler error:", err);
     if (!res.headersSent) res.status(500).json({ success: false, error: "Внутренняя ошибка." });
   });

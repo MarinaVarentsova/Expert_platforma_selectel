@@ -1,0 +1,306 @@
+Работаем ТОЛЬКО в проекте Палаты.
+
+Исправляем ОДНУ security/reliability-проблему:
+
+исходящие server-side запросы Палаты к Auth Service и AI Gateway
+не имеют явного timeout.
+
+Если upstream завис,
+Palata backend может слишком долго держать соединения,
+concurrency slots и память.
+
+Нужно ОДНИМ ШАГОМ добавить безопасные timeout
+БЕЗ изменения бизнес-логики.
+
+ВАЖНО:
+
+НЕ проводить общий аудит.
+НЕ менять rate limiting.
+НЕ менять body limits.
+НЕ менять Auth Service.
+НЕ менять AI Gateway.
+НЕ менять БД.
+НЕ менять frontend.
+НЕ менять API contracts.
+НЕ менять ENV автоматически.
+НЕ делать commit/push/deploy.
+
+
+==================================================
+1. НАЙТИ ВСЕ ФАКТИЧЕСКИЕ SERVER-SIDE FETCH
+==================================================
+
+Найти в Palata backend:
+
+fetch / HTTP calls к:
+
+AUTH_SERVICE_URL
+AI_GATEWAY_URL
+NOTIFY_SERVICE_URL
+
+и другим внутренним upstream,
+если они реально есть.
+
+Классифицировать:
+
+AUTH
+AI_GATEWAY
+NOTIFY
+OTHER
+
+После этого сразу исправить только AUTH и AI_GATEWAY.
+
+
+==================================================
+2. AUTH TIMEOUT
+==================================================
+
+Для server-side запросов Palata → Auth Service
+использовать timeout:
+
+5 секунд.
+
+Использовать AbortController
+или эквивалентный штатный механизм Node.
+
+Если Auth не ответил за 5 секунд:
+fetch должен быть прерван.
+
+Не делать бесконечных retry.
+
+Вернуть текущему пользовательскому flow
+безопасный response:
+
+HTTP 503
+
+{
+  "success": false,
+  "error": "Сервис временно недоступен. Мы уже работаем над исправлением."
+}
+
+Не показывать:
+- AUTH_SERVICE_URL;
+- AbortError;
+- stack trace;
+- внутренние детали.
+
+
+==================================================
+3. AI GATEWAY TIMEOUT
+==================================================
+
+Для Palata → AI Gateway установить timeout:
+
+20 секунд максимум.
+
+Gateway сам имеет внутренний Yandex timeout 15 секунд,
+поэтому Palata timeout должен быть немного больше,
+чтобы Gateway успел вернуть свой контролируемый 503.
+
+То есть:
+
+Gateway → Yandex = 15 сек
+Palata → Gateway = 20 сек
+
+Если Gateway не ответил за 20 секунд:
+прервать запрос.
+
+Вернуть:
+
+HTTP 503
+
+{
+  "success": false,
+  "error": "Сервис временно недоступен. Попробуйте снова через несколько минут."
+}
+
+Не запускать бесконечные retry.
+
+
+==================================================
+4. НЕ СЛОМАТЬ GATEWAY 429/503 PASSTHROUGH
+==================================================
+
+Существующая обработка Gateway:
+
+429
+503
+
+с безопасным полем `error`
+должна остаться без изменений.
+
+Если Gateway ответил сам до timeout:
+Palata должна продолжить использовать его response.
+
+Timeout применяется только если Gateway вообще не ответил.
+
+
+==================================================
+5. FALLBACK AI НЕ ЛОМАТЬ
+==================================================
+
+Существующий local fallback определения направления
+не менять.
+
+Не менять:
+- markers;
+- confidence;
+- prompt;
+- AI response parsing.
+
+Сохранить текущую логику:
+если upstream error обрабатывается fallback-ом,
+она должна остаться такой же,
+кроме случая timeout,
+где нужно использовать существующее безопасное поведение.
+
+
+==================================================
+6. AUTH FLOW НЕ ЛОМАТЬ
+==================================================
+
+Все текущие Auth-dependent сценарии должны работать как раньше:
+
+- проверка Bearer;
+- /api/auth/me proxy;
+- создание заявки;
+- рейтинги;
+- notify ownership;
+- другие существующие проверки пользователя.
+
+При нормальном Auth response <5 сек
+поведение не меняется.
+
+
+==================================================
+7. CLEANUP
+==================================================
+
+AbortController/timer обязательно очищать в finally.
+
+Не оставлять таймеры после успешного fetch.
+
+Timeout-защита сама не должна создавать memory leak.
+
+
+==================================================
+8. ЛОГИ
+==================================================
+
+Допустим краткий server log:
+
+[PALATA_UPSTREAM_TIMEOUT] service=auth
+
+или
+
+[PALATA_UPSTREAM_TIMEOUT] service=ai-gateway
+
+Не логировать:
+- токены;
+- request body;
+- email;
+- URL с credentials;
+- API keys.
+
+Не логировать каждый повторный timeout бесконтрольно.
+
+
+==================================================
+9. ПРОВЕРКИ
+==================================================
+
+Использовать mock/stub upstream.
+
+Проверить:
+
+A. Auth отвечает быстро
+→ normal flow PASS.
+
+B. Auth зависает >5 сек
+→ Abort
+→ 503
+→ request освобождён.
+
+C. Gateway отвечает быстро
+→ normal AI flow PASS.
+
+D. Gateway возвращает 429
+→ существующий passthrough PASS.
+
+E. Gateway возвращает 503
+→ существующий passthrough PASS.
+
+F. Gateway зависает >20 сек
+→ Abort
+→ 503.
+
+G. После success/error/timeout
+таймеры очищаются.
+
+H. build.
+I. tsc.
+J. 103 repository tests.
+
+
+==================================================
+10. ФИНАЛЬНЫЙ ОТЧЁТ
+==================================================
+
+Вернуть ТОЛЬКО:
+
+AUTH_TIMEOUT =
+AI_GATEWAY_TIMEOUT =
+
+AUTH_NORMAL_FLOW = PASS/FAIL
+AUTH_TIMEOUT_FLOW = PASS/FAIL
+
+AI_NORMAL_FLOW = PASS/FAIL
+AI_429_PASSTHROUGH = PASS/FAIL
+AI_503_PASSTHROUGH = PASS/FAIL
+AI_TIMEOUT_FLOW = PASS/FAIL
+
+TIMERS_CLEANED = YES/NO
+
+AUTH_BUSINESS_LOGIC_CHANGED = YES/NO
+AI_BUSINESS_LOGIC_CHANGED = YES/NO
+DATABASE_CHANGED = YES/NO
+ENV_CHANGED = YES/NO
+
+REPOSITORY_TESTS = PASS/FAIL
+BUILD = PASS/FAIL
+
+SAFE_TO_COMMIT = YES/NO
+
+SAFE_TO_COMMIT = YES только если:
+
+AUTH_TIMEOUT = 5s
+AI_GATEWAY_TIMEOUT = 20s
+
+AUTH_NORMAL_FLOW = PASS
+AUTH_TIMEOUT_FLOW = PASS
+
+AI_NORMAL_FLOW = PASS
+AI_429_PASSTHROUGH = PASS
+AI_503_PASSTHROUGH = PASS
+AI_TIMEOUT_FLOW = PASS
+
+TIMERS_CLEANED = YES
+
+AUTH_BUSINESS_LOGIC_CHANGED = NO
+AI_BUSINESS_LOGIC_CHANGED = NO
+DATABASE_CHANGED = NO
+ENV_CHANGED = NO
+
+REPOSITORY_TESTS = PASS
+BUILD = PASS
+
+Если нет:
+SAFE_TO_COMMIT = NO
+и указать конкретную причину.
+
+НЕ предлагать дополнительных улучшений.
+НЕ проводить следующий аудит.
+НЕ менять ничего сверх этой задачи.
+НЕ commit.
+НЕ push.
+НЕ deploy.

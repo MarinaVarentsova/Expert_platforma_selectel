@@ -297,16 +297,7 @@ app.get("/api/debug/palata-users-schema", async (_req, res) => {
       constraint: err.constraint,
       stack: err.stack,
     });
-    res.status(500).json({
-      success: false,
-      error: "DB_QUERY_FAILED",
-      message: err.message,
-      code: err.code,
-      detail: err.detail,
-      hint: err.hint,
-      table: err.table,
-      column: err.column,
-    });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 });
 
@@ -356,16 +347,7 @@ app.get("/api/debug/palata-cert-import-schema", async (_req, res) => {
       constraint: err.constraint,
       stack: err.stack,
     });
-    res.status(500).json({
-      success: false,
-      error: "DB_QUERY_FAILED",
-      message: err.message,
-      code: err.code,
-      detail: err.detail,
-      hint: err.hint,
-      table: err.table,
-      column: err.column,
-    });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 });
 } // end: NODE_ENV !== "production" debug routes
@@ -374,7 +356,7 @@ app.all(/^\/api\/auth(\/.*)?$/, (req, res) => {
   proxyAuthRequest(req, res).catch((err) => {
     const stack = err instanceof Error ? err.stack : String(err);
     console.error("[AUTH-PROXY] ERROR stack =", stack);
-    res.status(500).json({ success: false, error: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -453,16 +435,7 @@ async function handlePalataUserMe(req, res) {
       constraint: err.constraint,
       stack: err.stack,
     });
-    res.status(500).json({
-      success: false,
-      error: "DB_QUERY_FAILED",
-      message: err.message,
-      code: err.code,
-      detail: err.detail,
-      hint: err.hint,
-      table: err.table,
-      column: err.column,
-    });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     return;
   }
 
@@ -492,7 +465,7 @@ app.get("/api/palata/users/me", (req, res) => {
   handlePalataUserMe(req, res).catch((err) => {
     const stack = err instanceof Error ? err.stack : String(err);
     console.error("[PALATA-USER] ERROR stack =", stack);
-    res.status(500).json({ success: false, error: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -596,7 +569,7 @@ async function handleUsersList(req, res) {
     return res.json({ success: true, rows });
   } catch (err) {
     console.error("[USERS] error", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -604,7 +577,7 @@ app.get("/api/palata/users", (req, res) => {
   handleUsersList(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[USERS] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -650,7 +623,7 @@ async function handleUpdateMe(req, res) {
     return res.json({ success: true, user: rows[0] });
   } catch (err) {
     console.error("[USERS/ME] error", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -658,7 +631,7 @@ app.put("/api/palata/users/me", (req, res) => {
   handleUpdateMe(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[USERS/ME] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -714,7 +687,7 @@ async function handleAdminUpdateUser(req, res) {
     return res.json({ success: true, user: rows[0] });
   } catch (err) {
     console.error("[ADMIN/USERS] error", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -722,7 +695,7 @@ app.put("/api/palata/admin/users/:userId", (req, res) => {
   handleAdminUpdateUser(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ADMIN/USERS] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1009,11 +982,7 @@ async function handleCertImport(req, res) {
       constraint: err.constraint,
     });
 
-    res.status(500).json({
-      success: false,
-      error: "CERT_IMPORT_FAILED",
-      message: err.message,
-    });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -1023,7 +992,7 @@ app.post("/api/palata/cert-import", (req, res) => {
   handleCertImport(req, res).catch((err) => {
     const stack = err instanceof Error ? err.stack : String(err);
     console.error("[CERT-IMPORT] error", { stage: "unhandled", stack });
-    res.status(500).json({ success: false, error: "CERT_IMPORT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1096,7 +1065,7 @@ async function handleCertImportStats(req, res) {
       table: err.table,
       column: err.column,
     });
-    res.status(500).json({ success: false, error: "STATS_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1104,7 +1073,7 @@ app.get("/api/palata/cert-import/stats", (req, res) => {
   handleCertImportStats(req, res).catch((err) => {
     const stack = err instanceof Error ? err.stack : String(err);
     console.error("[CERT-IMPORT-STATS] error", { stage: "unhandled", stack });
-    res.status(500).json({ success: false, error: "STATS_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1138,7 +1107,7 @@ async function handleCustomerRegisterCheckEmail(req, res) {
     res.status(200).json({ success: true, exists: false });
   } catch (err) {
     console.error("[CUSTOMER-REGISTER] error", { stage: "check_email", message: err.message });
-    res.status(500).json({ success: false, error: "CHECK_EMAIL_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1179,7 +1148,7 @@ async function handleCustomerRegisterCreateUser(req, res) {
       detail: err.detail,
       constraint: err.constraint,
     });
-    res.status(500).json({ success: false, error: "USER_INSERT_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1237,7 +1206,7 @@ async function handleCustomerRegisterUpsertProfile(req, res) {
       detail: err.detail,
       constraint: err.constraint,
     });
-    res.status(500).json({ success: false, error: "PROFILE_UPSERT_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1268,7 +1237,7 @@ async function handleCustomerProfileUpsert(req, res) {
       detail: err.detail,
       constraint: err.constraint,
     });
-    res.status(500).json({ success: false, error: "PROFILE_UPSERT_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1320,7 +1289,7 @@ async function handleCustomerProfileGet(req, res) {
     res.status(200).json({ success: true, profile });
   } catch (err) {
     console.error("[CUSTOMER-PROFILE] error", { stage: "get", message: err.message });
-    res.status(500).json({ success: false, error: "GET_PROFILE_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1341,7 +1310,7 @@ async function handleCustomerProfileList(req, res) {
     res.status(200).json({ success: true, rows: result.rows });
   } catch (err) {
     console.error("[CUSTOMER-PROFILE] error", { stage: "list", message: err.message });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1368,35 +1337,35 @@ async function handleCustomerRegisterGetRole(req, res) {
     res.status(200).json({ success: true, role: result.rows[0]?.role ?? null });
   } catch (err) {
     console.error("[CUSTOMER-REGISTER] error", { stage: "get_role", message: err.message });
-    res.status(500).json({ success: false, error: "GET_ROLE_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
 app.post("/api/palata/customer-register/check-email", (req, res) => {
   handleCustomerRegisterCheckEmail(req, res).catch((err) => {
     console.error("[CUSTOMER-REGISTER] error", { stage: "unhandled_check_email", stack: err.stack });
-    res.status(500).json({ success: false, error: "CHECK_EMAIL_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
 app.post("/api/palata/customer-register/create-user", (req, res) => {
   handleCustomerRegisterCreateUser(req, res).catch((err) => {
     console.error("[CUSTOMER-REGISTER] error", { stage: "unhandled_insert_user", stack: err.stack });
-    res.status(500).json({ success: false, error: "USER_INSERT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
 app.post("/api/palata/customer-register/upsert-profile", (req, res) => {
   handleCustomerRegisterUpsertProfile(req, res).catch((err) => {
     console.error("[CUSTOMER-REGISTER] error", { stage: "unhandled_upsert_profile", stack: err.stack });
-    res.status(500).json({ success: false, error: "PROFILE_UPSERT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
 app.get("/api/palata/customer-register/role/:id", (req, res) => {
   handleCustomerRegisterGetRole(req, res).catch((err) => {
     console.error("[CUSTOMER-REGISTER] error", { stage: "unhandled_get_role", stack: err.stack });
-    res.status(500).json({ success: false, error: "GET_ROLE_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1440,14 +1409,14 @@ app.post("/api/palata/expert-register/save-regions", (req, res) => {
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
       console.error("[EXPERT-REGISTER] save-regions error", { userId, message: err.message });
-      res.status(500).json({ success: false, error: "SAVE_REGIONS_FAILED", message: err.message });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally {
       client.release();
     }
   })().catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGISTER] save-regions unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "UNHANDLED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1480,14 +1449,14 @@ app.post("/api/palata/expert-register/save-directions", (req, res) => {
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
       console.error("[EXPERT-REGISTER] save-directions error", { userId, message: err.message });
-      res.status(500).json({ success: false, error: "SAVE_DIRECTIONS_FAILED", message: err.message });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally {
       client.release();
     }
   })().catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGISTER] save-directions unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "UNHANDLED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1530,35 +1499,35 @@ app.post("/api/palata/expert-register/save-certificates", (req, res) => {
     } catch (err) {
       await client.query("ROLLBACK").catch(() => {});
       console.error("[EXPERT-REGISTER] save-certificates error", { userId, message: err.message });
-      res.status(500).json({ success: false, error: "SAVE_CERTS_FAILED", message: err.message });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally {
       client.release();
     }
   })().catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGISTER] save-certificates unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "UNHANDLED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
 app.get("/api/palata/customer-profile", (req, res) => {
   handleCustomerProfileList(req, res).catch((err) => {
     console.error("[CUSTOMER-PROFILE] error", { stage: "unhandled_list", stack: err.stack });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
 app.get("/api/palata/customer-profile/:userId", (req, res) => {
   handleCustomerProfileGet(req, res).catch((err) => {
     console.error("[CUSTOMER-PROFILE] error", { stage: "unhandled_get", stack: err.stack });
-    res.status(500).json({ success: false, error: "GET_PROFILE_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
 app.post("/api/palata/customer-profile", (req, res) => {
   handleCustomerProfileUpsert(req, res).catch((err) => {
     console.error("[CUSTOMER-PROFILE] error", { stage: "unhandled_upsert", stack: err.stack });
-    res.status(500).json({ success: false, error: "PROFILE_UPSERT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1588,7 +1557,7 @@ async function handleExpertProfileGet(req, res) {
     res.status(200).json({ success: true, profile });
   } catch (err) {
     console.error("[EXPERT-PROFILE] error", { stage: "get", message: err.message });
-    res.status(500).json({ success: false, error: "GET_PROFILE_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1621,7 +1590,7 @@ async function handleExpertProfileList(req, res) {
     res.status(200).json({ success: true, rows: result.rows });
   } catch (err) {
     console.error("[EXPERT-PROFILE] error", { stage: "list", message: err.message });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1669,7 +1638,7 @@ async function handleExpertProfileUpsert(req, res) {
     res.status(200).json({ success: true });
   } catch (err) {
     console.error("[EXPERT-PROFILE] error", { stage: "upsert", message: err.message, code: err.code, constraint: err.constraint });
-    res.status(500).json({ success: false, error: "PROFILE_UPSERT_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1677,7 +1646,7 @@ app.get("/api/palata/expert-profile", (req, res) => {
   handleExpertProfileList(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-PROFILE] error", { stage: "unhandled_list", stack: err.stack });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1685,7 +1654,7 @@ app.get("/api/palata/expert-profile/:userId", (req, res) => {
   handleExpertProfileGet(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-PROFILE] error", { stage: "unhandled_get", stack: err.stack });
-    res.status(500).json({ success: false, error: "GET_PROFILE_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1693,7 +1662,7 @@ app.post("/api/palata/expert-profile", (req, res) => {
   handleExpertProfileUpsert(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-PROFILE] error", { stage: "unhandled_upsert", stack: err.stack });
-    res.status(500).json({ success: false, error: "PROFILE_UPSERT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1718,7 +1687,7 @@ async function handleExpertRegionsList(req, res) {
     res.status(200).json({ success: true, rows: result.rows });
   } catch (err) {
     console.error("[EXPERT-REGIONS] error", { stage: "list", message: err.message });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1740,7 +1709,7 @@ async function handleExpertRegionsGet(req, res) {
     res.status(200).json({ success: true, rows: result.rows });
   } catch (err) {
     console.error("[EXPERT-REGIONS] error", { stage: "get", message: err.message });
-    res.status(500).json({ success: false, error: "GET_REGIONS_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1803,7 +1772,7 @@ async function handleExpertRegionsReplace(req, res) {
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("[EXPERT-REGIONS] error", { stage: "replace", message: err.message, code: err.code });
-    res.status(500).json({ success: false, error: "REPLACE_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -1813,7 +1782,7 @@ app.get("/api/palata/expert-regions", (req, res) => {
   handleExpertRegionsList(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGIONS] error", { stage: "unhandled_list", stack: err.stack });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1821,7 +1790,7 @@ app.get("/api/palata/expert-regions/:expertId", (req, res) => {
   handleExpertRegionsGet(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGIONS] error", { stage: "unhandled_get", stack: err.stack });
-    res.status(500).json({ success: false, error: "GET_REGIONS_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1829,7 +1798,7 @@ app.post("/api/palata/expert-regions", (req, res) => {
   handleExpertRegionsReplace(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-REGIONS] error", { stage: "unhandled_replace", stack: err.stack });
-    res.status(500).json({ success: false, error: "REPLACE_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1854,7 +1823,7 @@ async function handleExpertDirectionsList(req, res) {
     res.status(200).json({ success: true, rows: result.rows });
   } catch (err) {
     console.error("[EXPERT-DIRECTIONS] error", { stage: "list", message: err.message });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1876,7 +1845,7 @@ async function handleExpertDirectionsGet(req, res) {
     res.status(200).json({ success: true, rows: result.rows });
   } catch (err) {
     console.error("[EXPERT-DIRECTIONS] error", { stage: "get", message: err.message });
-    res.status(500).json({ success: false, error: "GET_DIRECTIONS_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -1939,7 +1908,7 @@ async function handleExpertDirectionsReplace(req, res) {
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("[EXPERT-DIRECTIONS] error", { stage: "replace", message: err.message, code: err.code });
-    res.status(500).json({ success: false, error: "REPLACE_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -1949,7 +1918,7 @@ app.get("/api/palata/expert-directions", (req, res) => {
   handleExpertDirectionsList(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-DIRECTIONS] error", { stage: "unhandled_list", stack: err.stack });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1957,7 +1926,7 @@ app.get("/api/palata/expert-directions/:expertId", (req, res) => {
   handleExpertDirectionsGet(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-DIRECTIONS] error", { stage: "unhandled_get", stack: err.stack });
-    res.status(500).json({ success: false, error: "GET_DIRECTIONS_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -1965,7 +1934,7 @@ app.post("/api/palata/expert-directions", (req, res) => {
   handleExpertDirectionsReplace(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-DIRECTIONS] error", { stage: "unhandled_replace", stack: err.stack });
-    res.status(500).json({ success: false, error: "REPLACE_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2019,7 +1988,7 @@ async function handleExpertCertificateList(req, res) {
     res.status(200).json({ success: true, rows: result.rows });
   } catch (err) {
     console.error("[EXPERT-CERT] error", { stage: "list", message: err.message });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -2042,7 +2011,7 @@ async function handleExpertCertificateGet(req, res) {
     res.status(200).json({ success: true, rows: result.rows });
   } catch (err) {
     console.error("[EXPERT-CERT] error", { stage: "get", message: err.message });
-    res.status(500).json({ success: false, error: "GET_CERT_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -2114,7 +2083,7 @@ async function handleExpertCertificateReplace(req, res) {
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("[EXPERT-CERT] error", { stage: "replace", message: err.message, code: err.code });
-    res.status(500).json({ success: false, error: "REPLACE_FAILED", message: err.message });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -2124,7 +2093,7 @@ app.get("/api/palata/expert-certificate", (req, res) => {
   handleExpertCertificateList(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-CERT] error", { stage: "unhandled_list", stack: err.stack });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2132,7 +2101,7 @@ app.get("/api/palata/expert-certificate/:expertId", (req, res) => {
   handleExpertCertificateGet(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-CERT] error", { stage: "unhandled_get", stack: err.stack });
-    res.status(500).json({ success: false, error: "GET_CERT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2140,7 +2109,7 @@ app.post("/api/palata/expert-certificate", (req, res) => {
   handleExpertCertificateReplace(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-CERT] error", { stage: "unhandled_replace", stack: err.stack });
-    res.status(500).json({ success: false, error: "REPLACE_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2615,7 +2584,7 @@ async function handleEmailEventInsert(req, res) {
     res.json({ success: true, id: rows[0]?.id });
   } catch (err) {
     console.error("[EMAIL-EVENTS] insert failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "INSERT_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -2625,7 +2594,7 @@ app.post("/api/palata/email-events", (req, res) => {
   handleEmailEventInsert(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EMAIL-EVENTS] insert unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2699,7 +2668,7 @@ async function handleEmailEventsQuery(req, res) {
       res.json({ success: true, rows, total: null });
     } catch (err) {
       console.error("[EMAIL-EVENTS] request_id query failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally {
       client.release();
     }
@@ -2752,7 +2721,7 @@ async function handleEmailEventsQuery(req, res) {
     res.json({ success: true, rows, total: cntRes.rows[0]?.total ?? rows.length });
   } catch (err) {
     console.error("[EMAIL-EVENTS] admin-list query failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -2762,7 +2731,7 @@ app.get("/api/palata/email-events", (req, res) => {
   handleEmailEventsQuery(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EMAIL-EVENTS] query unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2788,7 +2757,7 @@ async function handleSpecialtyCodesLookup(req, res) {
     res.json({ success: true, rows });
   } catch (err) {
     console.error("[SPECIALTY-CODES] query failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -2798,7 +2767,7 @@ app.get("/api/palata/specialty-codes", (req, res) => {
   handleSpecialtyCodesLookup(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[SPECIALTY-CODES] unhandled error", { stack: err.stack });
-    res.status(500).json({ success: false, error: "LOOKUP_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2820,7 +2789,7 @@ async function handleCertificatesLookup(req, res) {
     res.json({ success: true, rows });
   } catch (err) {
     console.error("[CERTIFICATES] query failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -2830,7 +2799,7 @@ app.get("/api/palata/certificates", (req, res) => {
   handleCertificatesLookup(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[CERTIFICATES] unhandled error", { stack: err.stack });
-    res.status(500).json({ success: false, error: "LOOKUP_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2847,7 +2816,7 @@ async function handleRegionsList(_req, res) {
     res.json({ success: true, rows });
   } catch (err) {
     console.error("[REGIONS] query failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -2857,7 +2826,7 @@ app.get("/api/palata/regions", (_req, res) => {
   handleRegionsList(_req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REGIONS] unhandled error", { stack: err.stack });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -2875,7 +2844,7 @@ async function handleExpertiseDirectionsList(_req, res) {
     res.json({ success: true, rows });
   } catch (err) {
     console.error("[EXPERTISE-DIRECTIONS] query failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -2885,7 +2854,7 @@ app.get("/api/palata/expertise-directions", (_req, res) => {
   handleExpertiseDirectionsList(_req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERTISE-DIRECTIONS] unhandled error", { stack: err.stack });
-    res.status(500).json({ success: false, error: "LIST_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -3002,7 +2971,7 @@ async function handleRequestDetail(req, res) {
       detail: err.detail,
       hint: err.hint,
     });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -3012,7 +2981,7 @@ app.get("/api/palata/requests/:requestId/detail", (req, res) => {
   handleRequestDetail(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUEST-DETAIL] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -3256,7 +3225,7 @@ async function handleTakeWork(req, res) {
       message: err.message,
       stack: err.stack,
     });
-    return res.status(500).json({ success: false, error: "TX_FAILED", step: currentStep, message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -3266,7 +3235,7 @@ app.post("/api/palata/requests/:requestId/take-work", (req, res) => {
   handleTakeWork(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[TAKE-WORK] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -3403,7 +3372,7 @@ async function handleCompleteWork(req, res) {
   } catch (err) {
     try { await client.query("ROLLBACK"); } catch {}
     console.error("[COMPLETE-WORK] tx failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -3413,7 +3382,7 @@ app.post("/api/palata/requests/:requestId/complete", (req, res) => {
   handleCompleteWork(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[COMPLETE-WORK] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -3646,7 +3615,7 @@ async function handleSelectExpert(req, res) {
       column: err.column,
       constraint: err.constraint,
     });
-    return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -3656,7 +3625,7 @@ app.post("/api/palata/requests/:requestId/select-expert", (req, res) => {
   handleSelectExpert(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[SELECT-EXPERT] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -3982,7 +3951,7 @@ async function handleRunMatching(req, res) {
   } catch (err) {
     try { await client.query("ROLLBACK"); } catch {}
     console.error("[RUN-MATCHING] tx failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -3992,7 +3961,7 @@ app.post("/api/palata/requests/:requestId/matching/run", (req, res) => {
   handleRunMatching(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[RUN-MATCHING] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4208,7 +4177,7 @@ async function handleDeclineRequest(req, res) {
   } catch (err) {
     try { await client.query("ROLLBACK"); } catch {}
     console.error("[DECLINE-REQUEST] tx failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: err.message ?? "TX_FAILED" });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4218,7 +4187,7 @@ app.post("/api/palata/requests/:requestId/decline", (req, res) => {
   handleDeclineRequest(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[DECLINE-REQUEST] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4336,7 +4305,7 @@ async function handleApplyMarket(req, res) {
   } catch (err) {
     try { await client.query("ROLLBACK"); } catch {}
     console.error("[APPLY-MARKET] tx failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4346,7 +4315,7 @@ app.post("/api/palata/requests/:requestId/apply-market", (req, res) => {
   handleApplyMarket(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[APPLY-MARKET] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4412,7 +4381,7 @@ async function handleCheckStartDate(req, res) {
   } catch (err) {
     try { await client.query("ROLLBACK"); } catch {}
     console.error("[CHECK-START-DATE] tx failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4422,7 +4391,7 @@ app.post("/api/palata/requests/:requestId/start-date/check", (req, res) => {
   handleCheckStartDate(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[CHECK-START-DATE] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4540,7 +4509,7 @@ async function handleApprovStartDate(req, res) {
   } catch (err) {
     try { await client.query("ROLLBACK"); } catch {}
     console.error("[APPROVE-START-DATE] tx failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4550,7 +4519,7 @@ app.post("/api/palata/requests/:requestId/start-date/approve", (req, res) => {
   handleApprovStartDate(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[APPROVE-START-DATE] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4677,7 +4646,7 @@ async function handleDeclineStartDate(req, res) {
   } catch (err) {
     try { await client.query("ROLLBACK"); } catch {}
     console.error("[DECLINE-START-DATE] tx failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4687,7 +4656,7 @@ app.post("/api/palata/requests/:requestId/start-date/decline", (req, res) => {
   handleDeclineStartDate(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[DECLINE-START-DATE] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4724,7 +4693,7 @@ async function handleCustomerRequests(req, res) {
     return res.json({ success: true, rows });
   } catch (err) {
     console.error("[CUSTOMER-REQUESTS] query failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4734,7 +4703,7 @@ app.get("/api/palata/requests/customer", (req, res) => {
   handleCustomerRequests(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[CUSTOMER-REQUESTS] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4789,7 +4758,7 @@ async function handleExpertMatches(req, res) {
     return res.json({ success: true, rows });
   } catch (err) {
     console.error("[EXPERT-MATCHES] query failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4799,7 +4768,7 @@ app.get("/api/palata/requests/expert/matches", (req, res) => {
   handleExpertMatches(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-MATCHES] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4844,7 +4813,7 @@ async function handleExpertMarket(req, res) {
     return res.json({ success: true, orders: ordersRes.rows, myMatches: matchesRes.rows });
   } catch (err) {
     console.error("[EXPERT-MARKET] query failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4854,7 +4823,7 @@ app.get("/api/palata/requests/expert/market", (req, res) => {
   handleExpertMarket(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[EXPERT-MARKET] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -4873,7 +4842,7 @@ async function handleAdminRequests(req, res) {
     return res.json({ success: true, rows });
   } catch (err) {
     console.error("[ADMIN-REQUESTS] query failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -4883,7 +4852,7 @@ app.get("/api/palata/admin/requests", (req, res) => {
   handleAdminRequests(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ADMIN-REQUESTS] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -5083,7 +5052,7 @@ async function handleCreateRequest(req, res) {
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("[REQUEST-CREATE] error", { message: err.message, code: err.code });
-    return res.status(500).json({ success: false, error: "REQUEST_CREATE_FAILED", message: err.message });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -5093,7 +5062,7 @@ app.post("/api/palata/requests", (req, res) => {
   handleCreateRequest(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUEST-CREATE] unhandled error", { stack: err.stack });
-    res.status(500).json({ success: false, error: "REQUEST_CREATE_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -5167,7 +5136,7 @@ async function handleRequestsList(req, res) {
     return res.json({ success: true, rows });
   } catch (err) {
     console.error("[REQUESTS-LIST] error", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -5175,7 +5144,7 @@ app.get("/api/palata/requests", (req, res) => {
   handleRequestsList(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUESTS-LIST] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -5233,7 +5202,7 @@ async function handleAdminMetrics(req, res) {
     return res.json({ success: true, requests: reqRows, matches: matchRows, events: eventRows });
   } catch (err) {
     console.error("[ADMIN-METRICS] error", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -5241,7 +5210,7 @@ app.get("/api/palata/admin/requests/metrics", (req, res) => {
   handleAdminMetrics(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ADMIN-METRICS] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -5288,7 +5257,7 @@ async function handleRequestContacts(req, res) {
     return res.json({ success: true, contact: rows[0] ?? null });
   } catch (err) {
     console.error("[REQUEST-CONTACTS] error", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   }
 }
 
@@ -5296,7 +5265,7 @@ app.get("/api/palata/request-contacts", (req, res) => {
   handleRequestContacts(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUEST-CONTACTS] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -5333,11 +5302,11 @@ async function handlePatchRequest(req, res) {
     await client.query("COMMIT");
     console.log("[PATCH-REQUEST] success", { callerId, requestId });
     return res.json({ success: true });
-  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[PATCH-REQUEST] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) }); }
+  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[PATCH-REQUEST] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); }
   finally { client.release(); }
 }
 app.patch("/api/palata/requests/:requestId", (req, res) => {
-  handlePatchRequest(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[PATCH-REQUEST] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handlePatchRequest(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[PATCH-REQUEST] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── POST /api/palata/requests/:requestId/customer-complete ────────────────────
@@ -5377,11 +5346,11 @@ async function handleCustomerComplete(req, res) {
     await client.query("COMMIT");
     console.log("[CUSTOMER-COMPLETE] success", { callerId, requestId, oldStatus });
     return res.json({ success: true });
-  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[CUSTOMER-COMPLETE] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) }); }
+  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[CUSTOMER-COMPLETE] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); }
   finally { client.release(); }
 }
 app.post("/api/palata/requests/:requestId/customer-complete", (req, res) => {
-  handleCustomerComplete(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CUSTOMER-COMPLETE] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleCustomerComplete(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CUSTOMER-COMPLETE] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── POST /api/palata/requests/:requestId/cancel — customer cancels ─────────────
@@ -5457,11 +5426,11 @@ async function handleCustomerCancel(req, res) {
       constraint: err.constraint,
       stack: err.stack,
     });
-    return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally { client.release(); }
 }
 app.post("/api/palata/requests/:requestId/cancel", (req, res) => {
-  handleCustomerCancel(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CUSTOMER-CANCEL] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleCustomerCancel(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CUSTOMER-CANCEL] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── POST /api/palata/requests/:requestId/can-start — expert proposes start date ─
@@ -5552,11 +5521,11 @@ async function handleExpertCanStart(req, res) {
       message: err.message,
       stack: err.stack,
     });
-    return res.status(500).json({ success: false, error: "TX_FAILED", step: currentStep, message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally { client.release(); }
 }
 app.post("/api/palata/requests/:requestId/can-start", (req, res) => {
-  handleExpertCanStart(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CAN-START] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleExpertCanStart(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[CAN-START] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── Admin helper ───────────────────────────────────────────────────────────────
@@ -5597,11 +5566,11 @@ async function handleAdminSetStatus(req, res) {
     await client.query("COMMIT");
     console.log("[ADMIN-SET-STATUS] success", { callerId, requestId, old: reqRow.status, new: newStatus });
     return res.json({ success: true });
-  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[ADMIN-SET-STATUS] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) }); }
+  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[ADMIN-SET-STATUS] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); }
   finally { client.release(); }
 }
 app.post("/api/palata/admin/requests/:requestId/status", (req, res) => {
-  handleAdminSetStatus(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-SET-STATUS] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminSetStatus(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-SET-STATUS] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── POST /api/palata/admin/requests/:requestId/assign ────────────────────────
@@ -5625,11 +5594,11 @@ async function handleAdminAssignExpert(req, res) {
     await client.query("COMMIT");
     console.log("[ADMIN-ASSIGN] success", { callerId, requestId, expertId });
     return res.json({ success: true });
-  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[ADMIN-ASSIGN] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) }); }
+  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[ADMIN-ASSIGN] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); }
   finally { client.release(); }
 }
 app.post("/api/palata/admin/requests/:requestId/assign", (req, res) => {
-  handleAdminAssignExpert(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-ASSIGN] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminAssignExpert(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-ASSIGN] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── POST /api/palata/admin/requests/:requestId/rematch ────────────────────────
@@ -5652,11 +5621,11 @@ async function handleAdminRematch(req, res) {
     await client.query("COMMIT");
     console.log("[ADMIN-REMATCH] success", { callerId, requestId, newRound });
     return res.json({ success: true, newRound });
-  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[ADMIN-REMATCH] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) }); }
+  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[ADMIN-REMATCH] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); }
   finally { client.release(); }
 }
 app.post("/api/palata/admin/requests/:requestId/rematch", (req, res) => {
-  handleAdminRematch(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-REMATCH] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminRematch(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-REMATCH] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── POST /api/palata/admin/requests/:requestId/comment ───────────────────────
@@ -5676,10 +5645,10 @@ async function handleAdminAddComment(req, res) {
     );
     console.log("[ADMIN-COMMENT] success", { callerId, requestId });
     return res.json({ success: true });
-  } catch (err) { console.error("[ADMIN-COMMENT] failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) }); }
+  } catch (err) { console.error("[ADMIN-COMMENT] failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); }
 }
 app.post("/api/palata/admin/requests/:requestId/comment", (req, res) => {
-  handleAdminAddComment(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-COMMENT] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminAddComment(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-COMMENT] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── POST /api/palata/admin/requests/:requestId/close ─────────────────────────
@@ -5700,11 +5669,11 @@ async function handleAdminCloseRequest(req, res) {
     await client.query("COMMIT");
     console.log("[ADMIN-CLOSE] success", { callerId, requestId });
     return res.json({ success: true });
-  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[ADMIN-CLOSE] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "TX_FAILED", message: String(err) }); }
+  } catch (err) { try { await client.query("ROLLBACK"); } catch {} console.error("[ADMIN-CLOSE] tx failed", { stack: err.stack }); return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); }
   finally { client.release(); }
 }
 app.post("/api/palata/admin/requests/:requestId/close", (req, res) => {
-  handleAdminCloseRequest(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-CLOSE] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }); });
+  handleAdminCloseRequest(req, res).catch(err => { if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage }); console.error("[ADMIN-CLOSE] unhandled", { stack: err.stack }); res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }); });
 });
 
 // ── GET /api/palata/action-items/me — active action items for current user ──
@@ -5772,7 +5741,7 @@ async function handleActionItemsMe(req, res) {
     return res.json({ success: true, items });
   } catch (err) {
     console.error("[ACTION-ITEMS-ME] query failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -5782,7 +5751,7 @@ app.get("/api/palata/action-items/me", (req, res) => {
   handleActionItemsMe(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ACTION-ITEMS-ME] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -5822,7 +5791,7 @@ async function handleActionItemResolve(req, res) {
     return res.json({ success: true });
   } catch (err) {
     console.error("[ACTION-ITEMS-RESOLVE] query failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -5832,7 +5801,7 @@ app.post("/api/palata/action-items/:id/resolve", (req, res) => {
   handleActionItemResolve(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ACTION-ITEMS-RESOLVE] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -5872,7 +5841,7 @@ async function handleActionItemsCounts(req, res) {
     res.json({ success: true, open_count: rows.length, rating_count: ratingCount, items: rows });
   } catch (err) {
     console.error("[ACTION-ITEMS-COUNTS] query failed", { stack: err.stack });
-    res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -5882,7 +5851,7 @@ app.get("/api/palata/action-items/counts", (req, res) => {
   handleActionItemsCounts(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ACTION-ITEMS-COUNTS] unhandled", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -6190,7 +6159,7 @@ async function handleAdminDeleteUser(req, res) {
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
     console.error("[ADMIN-DELETE-USER] transaction failed", { stack: err.stack });
-    return res.status(500).json({ success: false, error: "ANONYMIZE_FAILED", message: err.message });
+    return res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   } finally {
     client.release();
   }
@@ -6274,7 +6243,7 @@ app.post("/api/palata/admin/users/:userId/delete", (req, res) => {
   handleAdminDeleteUser(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[ADMIN-DELETE-USER] unhandled error", { stack: err.stack });
-    res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) });
+    res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
   });
 });
 
@@ -6448,7 +6417,7 @@ app.post("/api/palata/match/trigger-all", (req, res) => {
 
     console.log("[MATCH-TRIGGER-ALL] done", { processed, matched, triggeredBy: auth.userId });
     res.json({ success: true, processed, matched });
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── GET /api/palata/admin/users — list users with optional role filter ─────────
@@ -6476,9 +6445,9 @@ app.get("/api/palata/admin/users", (req, res) => {
       res.json({ success: true, rows });
     } catch (err) {
       console.error("[ADMIN/USERS] list failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally { client.release(); }
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── Helper: require any authenticated user ────────────────────────────────────
@@ -6541,9 +6510,9 @@ app.get("/api/palata/admin/action-items", (req, res) => {
       res.json({ success: true, count: parseInt(countRes.rows[0].total, 10), rows: rowsRes.rows });
     } catch (err) {
       console.error("[ADMIN/ACTION-ITEMS] query failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally { client.release(); }
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── GET /api/palata/admin/status-events ───────────────────────────────────────
@@ -6578,9 +6547,9 @@ app.get("/api/palata/admin/status-events", (req, res) => {
       res.json({ success: true, count: parseInt(countRes.rows[0].total, 10), rows: rowsRes.rows });
     } catch (err) {
       console.error("[ADMIN/STATUS-EVENTS] query failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally { client.release(); }
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── POST /api/palata/action-items — create an action item ─────────────────────
@@ -6634,9 +6603,9 @@ app.post("/api/palata/action-items", (req, res) => {
       res.json({ success: true, id: rows[0]?.id });
     } catch (err) {
       console.error("[ACTION-ITEMS] insert failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "INSERT_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally { client.release(); }
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── POST /api/palata/action-items/cancel-by-request ───────────────────────────
@@ -6681,9 +6650,9 @@ app.post("/api/palata/action-items/cancel-by-request", (req, res) => {
       res.json({ success: true });
     } catch (err) {
       console.error("[ACTION-ITEMS] cancel-by-request failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "UPDATE_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally { client.release(); }
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── POST /api/palata/status-events — log a status transition ──────────────────
@@ -6734,9 +6703,9 @@ app.post("/api/palata/status-events", (req, res) => {
       res.json({ success: true, id: rows[0]?.id });
     } catch (err) {
       console.error("[STATUS-EVENTS] insert failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "INSERT_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally { client.release(); }
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── GET /api/palata/requests/:requestId/matched-experts ───────────────────────
@@ -6781,9 +6750,9 @@ app.get("/api/palata/requests/:requestId/matched-experts", (req, res) => {
       res.json({ success: true, rows: usersRes.rows });
     } catch (err) {
       console.error("[MATCHED-EXPERTS] query failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally { client.release(); }
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── GET /api/palata/action-items/open-by-request ─────────────────────────────
@@ -6807,9 +6776,9 @@ app.get("/api/palata/action-items/open-by-request", (req, res) => {
       res.json({ success: true, items: rows });
     } catch (err) {
       console.error("[ACTION-ITEMS/OPEN-BY-REQUEST] query failed", { stack: err.stack });
-      res.status(500).json({ success: false, error: "QUERY_FAILED", message: String(err) });
+      res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." });
     } finally { client.release(); }
-  })().catch(err => res.status(500).json({ success: false, error: "HANDLER_FAILED", message: String(err) }));
+  })().catch(err => res.status(500).json({ success: false, error: "Не удалось выполнить операцию. Попробуйте позже." }));
 });
 
 // ── POST /api/palata/notify ────────────────────────────────────────────────────

@@ -1,0 +1,286 @@
+Работаем ТОЛЬКО в проекте Палаты.
+
+Исправляем ОДНУ security-проблему:
+
+часть PostgreSQL ошибок может уходить в HTTP response клиенту
+через err.message / err.detail / table / column / constraint
+или другие технические поля.
+
+Нужно ОДНИМ ШАГОМ убрать утечку внутренних деталей БД,
+НЕ меняя бизнес-логику API.
+
+ВАЖНО:
+
+НЕ проводить общий аудит.
+Сразу найти фактические места → исправить → проверить.
+
+НЕ менять:
+- SQL-запросы;
+- структуру БД;
+- schema/migrations;
+- бизнес-логику заявок;
+- ratings;
+- notify;
+- AI;
+- Auth;
+- rate limiting;
+- CORS;
+- frontend UI;
+- ENV.
+
+НЕ делать commit.
+НЕ делать push.
+НЕ делать deploy.
+
+
+==================================================
+1. НАЙТИ ВСЕ УТЕЧКИ DB ERRORS
+==================================================
+
+Проверить Palata backend на ответы клиенту, где используются:
+
+err.message
+err.detail
+err.table
+err.column
+err.constraint
+err.code
+error.message
+error.detail
+
+и любые конструкции вроде:
+
+res.status(...).json({ error: err })
+res.json(err)
+message: err.message
+detail: err.detail
+
+Отдельно проверить PostgreSQL/pg catch blocks.
+
+Найти только реальные HTTP response paths.
+
+
+==================================================
+2. SERVER LOGS МОГУТ СОХРАНЯТЬ ТЕХНИЧЕСКУЮ ОШИБКУ
+==================================================
+
+Внутри server logs техническую причину можно сохранить
+для диагностики.
+
+Но НЕ логировать:
+- DATABASE_URL;
+- пароль БД;
+- токены;
+- персональные данные;
+- полный request body.
+
+Допустимо логировать:
+error code / краткий technical message,
+если это уже текущая практика.
+
+
+==================================================
+3. CLIENT RESPONSE ДОЛЖЕН БЫТЬ БЕЗОПАСНЫМ
+==================================================
+
+Для неожиданных PostgreSQL/internal DB ошибок:
+
+HTTP status сохранить текущий,
+если это возможно без изменения контракта.
+
+Пользовательский response:
+
+{
+  "success": false,
+  "error": "Не удалось выполнить операцию. Попробуйте позже."
+}
+
+или сохранить уже существующий безопасный бизнесовый текст,
+если он есть.
+
+НЕ возвращать клиенту:
+
+- SQL;
+- err.message PostgreSQL;
+- err.detail;
+- table;
+- column;
+- constraint;
+- schema;
+- stack;
+- connection details;
+- DB host/port/name.
+
+
+==================================================
+4. БИЗНЕСОВЫЕ ОШИБКИ НЕ ЛОМАТЬ
+==================================================
+
+НЕ маскировать существующие контролируемые бизнес-ответы:
+
+400 validation
+401 auth
+403 forbidden
+404 not found
+409 duplicate/conflict
+413 body limit
+429 rate limit
+503 upstream timeout
+
+Если ошибка уже специально сформирована приложением
+и безопасна для пользователя —
+оставить её.
+
+Маскировать только неожиданные internal/PostgreSQL details.
+
+
+==================================================
+5. POSTGRES CONSTRAINT ERRORS
+==================================================
+
+Если сейчас определённые PostgreSQL codes используются
+для бизнес-логики, например duplicate / unique violation:
+
+сохранить саму бизнес-логику.
+
+Например:
+Postgres code 23505
+может по-прежнему приводить к безопасному 409,
+НО клиент не должен видеть название constraint/table/column.
+
+Не менять SQL и DB constraints.
+
+
+==================================================
+6. НЕ СОЗДАВАТЬ ОДИН ГЛОБАЛЬНЫЙ CATCH ВСЛЕПУЮ
+==================================================
+
+Не переписывать весь server.js.
+
+Сделать минимальные изменения
+в фактических местах утечки.
+
+Если удобно создать маленький helper для safe DB error response —
+можно,
+но не менять существующие contracts без необходимости.
+
+
+==================================================
+7. ПРОВЕРКИ
+==================================================
+
+Использовать mock/ad-hoc ошибки БД.
+
+Проверить:
+
+A.
+mock PostgreSQL error:
+
+{
+  message: "...SQL/internal...",
+  detail: "...",
+  table: "palata_users",
+  column: "...",
+  constraint: "..."
+}
+
+→ HTTP response НЕ содержит ни одного из этих технических значений.
+
+B.
+Server log всё ещё позволяет диагностировать причину
+без секретов.
+
+C.
+Обычный успешный запрос работает как раньше.
+
+D.
+Validation 400 остаётся прежней.
+
+E.
+Auth 401/403 остаётся прежней.
+
+F.
+Duplicate/business 409 остаётся безопасным.
+
+G.
+Ratings normal flow работает.
+
+H.
+Create request normal flow работает.
+
+I.
+Build.
+
+J.
+TSC.
+
+K.
+103 repository tests.
+
+
+==================================================
+8. ФИНАЛЬНЫЙ ОТЧЁТ
+==================================================
+
+Вернуть ТОЛЬКО:
+
+1. Какие реальные места утечки найдены.
+2. Какие технические поля могли уходить клиенту.
+3. Какие файлы изменены.
+4. Как выглядит internal DB error response ПОСЛЕ.
+5. Какие бизнесовые error responses сохранены.
+6. Результаты проверок.
+7. build/tests.
+
+Флаги:
+
+POSTGRES_MESSAGE_EXPOSED = YES/NO
+POSTGRES_DETAIL_EXPOSED = YES/NO
+POSTGRES_TABLE_EXPOSED = YES/NO
+POSTGRES_COLUMN_EXPOSED = YES/NO
+POSTGRES_CONSTRAINT_EXPOSED = YES/NO
+STACK_EXPOSED = YES/NO
+
+BUSINESS_400_CHANGED = YES/NO
+BUSINESS_401_403_CHANGED = YES/NO
+BUSINESS_409_CHANGED = YES/NO
+
+DATABASE_CHANGED = YES/NO
+SQL_CHANGED = YES/NO
+API_BUSINESS_LOGIC_CHANGED = YES/NO
+
+NORMAL_FLOW = PASS/FAIL
+DB_ERROR_MASKING = PASS/FAIL
+REPOSITORY_TESTS = PASS/FAIL
+BUILD = PASS/FAIL
+
+SAFE_TO_COMMIT = YES/NO
+
+SAFE_TO_COMMIT = YES только если:
+
+POSTGRES_MESSAGE_EXPOSED = NO
+POSTGRES_DETAIL_EXPOSED = NO
+POSTGRES_TABLE_EXPOSED = NO
+POSTGRES_COLUMN_EXPOSED = NO
+POSTGRES_CONSTRAINT_EXPOSED = NO
+STACK_EXPOSED = NO
+
+DATABASE_CHANGED = NO
+SQL_CHANGED = NO
+API_BUSINESS_LOGIC_CHANGED = NO
+
+NORMAL_FLOW = PASS
+DB_ERROR_MASKING = PASS
+REPOSITORY_TESTS = PASS
+BUILD = PASS
+
+Если нет:
+SAFE_TO_COMMIT = NO
+и указать только конкретную причину.
+
+НЕ проводить дополнительный аудит.
+НЕ предлагать другие улучшения.
+НЕ менять ничего сверх этой задачи.
+НЕ commit.
+НЕ push.
+НЕ deploy.

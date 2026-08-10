@@ -6,13 +6,24 @@ import { logger } from "./lib/logger";
 
 const app: Express = express();
 
-const ALLOWED_ORIGINS: string[] = [
-  "http://omuav9y1ylueuihgny0ler3j.161.104.50.164.sslip.io",
+// Production frontend origins — the only browser origins allowed in production.
+const PRODUCTION_ORIGINS: string[] = [
+  "https://platformaekspertov.ru",
+];
+
+// Dev-only origins — allowed only when NODE_ENV is not "production".
+// Never added to production allowlist.
+const DEV_ORIGINS: string[] = [
   "http://localhost:3000",
   "http://localhost:5173",
   "http://127.0.0.1:3000",
   "http://127.0.0.1:5173",
 ];
+
+const ALLOWED_ORIGINS: string[] =
+  process.env["NODE_ENV"] === "production"
+    ? PRODUCTION_ORIGINS
+    : [...PRODUCTION_ORIGINS, ...DEV_ORIGINS];
 
 const corsOptions: CorsOptions = {
   origin: (origin, callback) => {

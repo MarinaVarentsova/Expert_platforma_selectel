@@ -1,0 +1,322 @@
+Работаем ТОЛЬКО в проекте Палаты / api-server.
+
+Исправляем ОДНУ security-проблему:
+
+CORS production-контура Палаты.
+
+По предыдущему аудиту:
+
+1. в основном Palata server.js нет явной строгой production allowlist;
+2. в api-server обнаружен старый HTTP origin вида *.sslip.io,
+   относящийся к старому dev/deploy-контуру.
+
+ЦЕЛЬ:
+
+разрешить browser CORS только фактическим production frontend origins
+и удалить старые dev/http origins,
+НЕ сломав работу Палаты.
+
+ВАЖНО:
+
+НЕ проводить новый общий security-аудит.
+Сразу определить фактическую текущую CORS-конфигурацию
+→ исправить
+→ проверить
+→ вернуть итог.
+
+НЕ менять:
+- Auth Service;
+- AI Gateway;
+- БД;
+- API business logic;
+- rate limiting;
+- ratings;
+- notify;
+- email;
+- frontend routes;
+- JWT;
+- ENV автоматически;
+- Docker/Coolify.
+
+НЕ делать commit.
+НЕ делать push.
+НЕ делать deploy.
+
+
+==================================================
+1. НАЙТИ ФАКТИЧЕСКУЮ CORS-КОНФИГУРАЦИЮ
+==================================================
+
+Проверить:
+
+artifacts/palata/server.js
+artifacts/api-server
+
+и все используемые ими CORS middleware/config.
+
+Найти:
+
+cors(...)
+Access-Control-Allow-Origin
+allowedOrigins
+origin:
+sslip.io
+localhost
+127.0.0.1
+http://
+https://
+
+Определить отдельно:
+
+PRODUCTION
+DEV
+OLD_UNUSED.
+
+
+==================================================
+2. НЕ УГАДЫВАТЬ PRODUCTION DOMAIN
+==================================================
+
+Определить фактические production frontend origins
+из текущей конфигурации проекта / существующих production URLs.
+
+Не придумывать новый домен.
+
+Если production browser работает same-origin
+через основной домен Палаты,
+это учитывать.
+
+Если конкретный origin берётся из ENV —
+сохранить текущую архитектуру ENV.
+
+Не менять ENV самостоятельно.
+
+
+==================================================
+3. PRODUCTION ALLOWLIST
+==================================================
+
+Для browser CORS использовать строгую allowlist.
+
+Разрешать только фактические production frontend origins,
+которые действительно должны обращаться к API из браузера.
+
+НЕ использовать:
+
+origin: "*"
+
+при authenticated/private API.
+
+НЕ отражать автоматически любой входящий Origin.
+
+НЕ разрешать произвольный *.domain wildcard,
+если он не нужен.
+
+
+==================================================
+4. УДАЛИТЬ СТАРЫЙ SSLIP.IO
+==================================================
+
+Удалить старый HTTP dev origin вида:
+
+http://...sslip.io
+
+из production CORS allowlist,
+если он больше не является фактическим production origin.
+
+Также убрать другие однозначно старые dev origins,
+если подтверждено, что production их не использует.
+
+НЕ удалять localhost автоматически,
+если он используется локальной разработкой.
+
+Если localhost нужен dev-среде:
+разделить production/dev поведение корректно,
+чтобы localhost не был production-origin.
+
+
+==================================================
+5. SAME-ORIGIN
+==================================================
+
+Если frontend и Palata backend работают на одном production origin:
+
+same-origin запросы должны продолжить работать.
+
+Отсутствие Origin header в server-to-server запросах
+НЕ должно приводить к блокировке внутренних backend calls.
+
+CORS — browser security policy.
+
+Не ломать:
+
+Palata backend → Auth Service
+Palata backend → AI Gateway
+Palata backend → api-server notify
+
+и другие server-to-server связи.
+
+
+==================================================
+6. PREFLIGHT OPTIONS
+==================================================
+
+Корректно поддержать OPTIONS/preflight
+для разрешённых production origins.
+
+Разрешить только реально используемые методы/headers.
+
+Обязательно сохранить работу:
+
+Authorization: Bearer
+Content-Type: application/json
+
+и других фактически используемых browser headers.
+
+Не добавлять лишние headers без необходимости.
+
+
+==================================================
+7. CREDENTIALS
+==================================================
+
+Проверить фактическую auth-модель.
+
+Если browser использует Bearer token,
+не включать credentials:true без необходимости.
+
+Если cookies реально используются в конкретной части приложения,
+сохранить необходимое поведение.
+
+Не менять auth-модель.
+
+
+==================================================
+8. ЗАПРЕЩЁННЫЙ ORIGIN
+==================================================
+
+Запрос из неизвестного browser Origin
+не должен получать разрешающие CORS headers.
+
+Не раскрывать внутреннюю allowlist в ошибке.
+
+Не обязательно ломать endpoint server-side:
+важно, чтобы browser не получил CORS permission.
+
+Сохранить корректное поведение middleware.
+
+
+==================================================
+9. ПОЛЬЗОВАТЕЛЬСКИЙ ФУНКЦИОНАЛ
+==================================================
+
+После изменения должны продолжать работать из production frontend:
+
+- login/auth proxy;
+- создание заявки;
+- просмотр заявок;
+- ratings;
+- notify;
+- AI detect;
+- dashboard;
+- admin;
+- остальные существующие browser API calls.
+
+Не менять payload/response этих endpoints.
+
+
+==================================================
+10. ПРОВЕРКИ
+==================================================
+
+Проверить:
+
+A. Production frontend Origin
+→ CORS разрешён.
+
+B. Фактический production same-origin
+→ работает.
+
+C. Старый http://...sslip.io
+→ НЕ разрешён в production.
+
+D. Произвольный:
+https://evil.example
+→ НЕ получает Access-Control-Allow-Origin.
+
+E. OPTIONS с production Origin
++ Authorization/Content-Type
+→ корректный preflight.
+
+F. Server-to-server request без Origin
+→ не ломается.
+
+G. frontend normal flow/build.
+
+H. backend build/tsc.
+
+I. 103 repository tests.
+
+
+==================================================
+11. ФИНАЛЬНЫЙ ОТЧЁТ
+==================================================
+
+Вернуть ТОЛЬКО:
+
+1. Какие CORS-конфигурации были найдены.
+2. Какие production origins разрешены после изменения.
+3. Какие старые origins удалены.
+4. Что осталось только для dev и почему.
+5. Какие файлы изменены.
+6. Результаты CORS checks.
+7. build/tsc/tests.
+
+Флаги:
+
+PRODUCTION_CORS_ALLOWLIST = YES/NO
+WILDCARD_ORIGIN_ALLOWED = YES/NO
+OLD_SSLIP_ORIGIN_ALLOWED = YES/NO
+ARBITRARY_ORIGIN_ALLOWED = YES/NO
+
+PRODUCTION_FRONTEND_WORKS = YES/NO
+PREFLIGHT_WORKS = YES/NO
+AUTHORIZATION_HEADER_WORKS = YES/NO
+SERVER_TO_SERVER_UNCHANGED = YES/NO
+
+AUTH_CHANGED = YES/NO
+API_BUSINESS_LOGIC_CHANGED = YES/NO
+DATABASE_CHANGED = YES/NO
+ENV_CHANGED = YES/NO
+
+REPOSITORY_TESTS = PASS/FAIL
+BUILD = PASS/FAIL
+SAFE_TO_COMMIT = YES/NO
+
+SAFE_TO_COMMIT = YES только если:
+
+PRODUCTION_CORS_ALLOWLIST = YES
+WILDCARD_ORIGIN_ALLOWED = NO
+OLD_SSLIP_ORIGIN_ALLOWED = NO
+ARBITRARY_ORIGIN_ALLOWED = NO
+
+PRODUCTION_FRONTEND_WORKS = YES
+PREFLIGHT_WORKS = YES
+AUTHORIZATION_HEADER_WORKS = YES
+SERVER_TO_SERVER_UNCHANGED = YES
+
+AUTH_CHANGED = NO
+API_BUSINESS_LOGIC_CHANGED = NO
+DATABASE_CHANGED = NO
+BUILD = PASS
+
+Если условие не выполнено:
+SAFE_TO_COMMIT = NO
+и указать только конкретную причину.
+
+НЕ проводить дополнительный аудит.
+НЕ предлагать другие улучшения.
+НЕ менять ничего сверх этой задачи.
+НЕ commit.
+НЕ push.
+НЕ deploy.

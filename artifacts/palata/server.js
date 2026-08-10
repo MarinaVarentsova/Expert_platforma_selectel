@@ -185,6 +185,7 @@ async function proxyAuthRequest(req, res) {
   }
 }
 
+if (process.env.NODE_ENV !== "production") {
 app.get("/api/debug/auth-proxy", (_req, res) => {
   res.json({
     ok: true,
@@ -304,6 +305,7 @@ app.get("/api/debug/palata-cert-import-schema", async (_req, res) => {
     });
   }
 });
+} // end: NODE_ENV !== "production" debug routes
 
 app.all(/^\/api\/auth(\/.*)?$/, (req, res) => {
   proxyAuthRequest(req, res).catch((err) => {

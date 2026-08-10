@@ -1,0 +1,244 @@
+Работаем ТОЛЬКО в проекте Палаты.
+
+Исправляем ОДНУ security-проблему:
+
+в production доступны /api/debug/* endpoints,
+которые могут раскрывать внутреннее состояние приложения,
+подключения и структуру БД.
+
+ВАЖНО:
+
+Сначала проверить фактическое текущее состояние,
+потому что часть security-проблем уже исправлялась ранее.
+
+Если debug endpoints уже недоступны в production —
+НИЧЕГО не менять и подтвердить это тестами.
+
+Если они всё ещё доступны —
+исправить ОДНИМ ШАГОМ.
+
+НЕ проводить общий аудит.
+НЕ менять другие endpoints.
+НЕ менять БД.
+НЕ менять Prisma.
+НЕ менять Auth.
+НЕ менять rate limiting.
+НЕ менять CORS.
+НЕ менять notify.
+НЕ менять ratings.
+НЕ менять AI.
+НЕ менять frontend.
+НЕ делать commit/push/deploy.
+
+
+==================================================
+1. НАЙТИ DEBUG ENDPOINTS
+==================================================
+
+Найти ВСЕ фактические routes:
+
+/api/debug/*
+
+и перечислить:
+
+- path;
+- method;
+- что возвращает;
+- используется ли где-либо frontend/backend;
+- нужен ли он production runtime.
+
+По предыдущему аудиту ожидалось около 4 endpoints,
+но использовать только фактически найденные.
+
+
+==================================================
+2. ПРОВЕРИТЬ, НЕ ЗАКРЫТЫ ЛИ ОНИ УЖЕ
+==================================================
+
+Проверить текущее production-поведение.
+
+Если NODE_ENV=production:
+
+можно ли вызвать каждый /api/debug/* endpoint
+без авторизации?
+
+Если уже возвращается 404/недоступен:
+не менять этот endpoint.
+
+Не считать CORS защитой debug endpoint.
+
+
+==================================================
+3. ЦЕЛЕВАЯ ЛОГИКА
+==================================================
+
+Debug endpoints НЕ должны существовать
+в production routing.
+
+Предпочтительный вариант:
+
+if (process.env.NODE_ENV !== "production") {
+  register debug routes
+}
+
+То есть:
+
+DEVELOPMENT:
+debug endpoints можно сохранить как сейчас.
+
+PRODUCTION:
+debug routes вообще не регистрируются.
+
+В production запрос:
+
+GET/POST /api/debug/...
+
+должен получить обычный 404,
+как для несуществующего endpoint.
+
+НЕ возвращать:
+
+"debug disabled"
+"production"
+"forbidden debug route"
+
+чтобы не подтверждать существование внутреннего endpoint.
+
+
+==================================================
+4. НЕ ДЕЛАТЬ DEBUG ENDPOINTS AUTHENTICATED
+==================================================
+
+Если они не нужны production,
+НЕ оставлять их даже за Bearer/admin auth.
+
+Нам не нужен дополнительный attack surface.
+
+Production:
+debug endpoints отсутствуют.
+
+Development:
+можно сохранить существующее поведение.
+
+
+==================================================
+5. НЕ СЛОМАТЬ PRODUCTION
+==================================================
+
+Перед изменением проверить,
+что никакой рабочий frontend/backend код
+не вызывает /api/debug/*.
+
+Если обнаружен production call site:
+НЕ удалять вслепую.
+Показать его и SAFE_TO_COMMIT = NO.
+
+Если call sites отсутствуют:
+отключить debug routes только в production.
+
+
+==================================================
+6. НЕ РАСКРЫВАТЬ В ЛОГАХ
+==================================================
+
+Не добавлять новые production logs,
+содержащие:
+
+- DATABASE_URL;
+- SQL schema;
+- credentials;
+- connection strings;
+- ENV values.
+
+Debug endpoints должны просто отсутствовать.
+
+
+==================================================
+7. ПРОВЕРКИ
+==================================================
+
+Проверить:
+
+A. NODE_ENV=production:
+
+каждый найденный /api/debug/* → 404.
+
+B. Ни один debug handler
+не выполняется в production.
+
+C. Production frontend normal flow работает.
+
+D. Основные API endpoints работают как раньше.
+
+E. NODE_ENV=development:
+debug endpoints продолжают работать,
+если они нужны разработке.
+
+F. build.
+
+G. tsc.
+
+H. 103 repository tests.
+
+
+==================================================
+8. ФИНАЛЬНЫЙ ОТЧЁТ
+==================================================
+
+Вернуть ТОЛЬКО:
+
+1. Какие debug endpoints найдены.
+2. Что каждый раскрывал.
+3. Были ли они уже закрыты предыдущими изменениями.
+4. Есть ли production call sites.
+5. Какие файлы изменены.
+6. Как теперь ведут себя endpoints:
+   development / production.
+7. build/tests.
+
+Флаги:
+
+DEBUG_ENDPOINTS_FOUND = число
+
+DEBUG_AVAILABLE_IN_PRODUCTION_BEFORE = YES/NO
+DEBUG_AVAILABLE_IN_PRODUCTION_AFTER = YES/NO
+
+PRODUCTION_CALL_SITES_EXIST = YES/NO
+
+DEBUG_DB_INFO_EXPOSED_IN_PRODUCTION = YES/NO
+DEBUG_ENV_INFO_EXPOSED_IN_PRODUCTION = YES/NO
+
+DEVELOPMENT_DEBUG_PRESERVED = YES/NO
+
+API_BUSINESS_LOGIC_CHANGED = YES/NO
+DATABASE_CHANGED = YES/NO
+AUTH_CHANGED = YES/NO
+
+REPOSITORY_TESTS = PASS/FAIL
+BUILD = PASS/FAIL
+
+SAFE_TO_COMMIT = YES/NO
+
+SAFE_TO_COMMIT = YES только если:
+
+DEBUG_AVAILABLE_IN_PRODUCTION_AFTER = NO
+PRODUCTION_CALL_SITES_EXIST = NO
+DEBUG_DB_INFO_EXPOSED_IN_PRODUCTION = NO
+DEBUG_ENV_INFO_EXPOSED_IN_PRODUCTION = NO
+API_BUSINESS_LOGIC_CHANGED = NO
+DATABASE_CHANGED = NO
+AUTH_CHANGED = NO
+REPOSITORY_TESTS = PASS
+BUILD = PASS
+
+Если debug endpoints уже были закрыты:
+ничего не менять,
+написать SAFE_TO_COMMIT = YES
+и FILES_CHANGED = NONE.
+
+НЕ предлагать дополнительных улучшений.
+НЕ проводить следующий аудит.
+НЕ менять ничего сверх этой задачи.
+НЕ commit.
+НЕ push.
+НЕ deploy.

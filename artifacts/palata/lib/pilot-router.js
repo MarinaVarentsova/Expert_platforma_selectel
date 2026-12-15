@@ -201,6 +201,21 @@ export function pilotRouter({
        ORDER BY j.created_at DESC`,
           [uid, admin],
         );
+        // Count actual replies only. A declined private invitation also has a thread.
+        if (admin) {
+          const open = mine.filter(j => j.scope === "market" && !j.result);
+          if (open.length) {
+            const counts = await many(
+              `SELECT job_id, count(DISTINCT thread_id)::int AS replies
+                FROM palata_pilot_events
+                WHERE action='reply' AND job_id=ANY($1::uuid[])
+                GROUP BY job_id`,
+              [open.map(j => j.id)],
+            );
+            const byJob = new Map(counts.map(row => [row.job_id, row.replies]));
+            for (const j of open) j.reply_count = byJob.get(j.id) ?? 0;
+          }
+        }
         const threads = await many(
           threadSQL +
             ` JOIN palata_pilot_jobs j ON j.id=t.job_id

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BadgeCheck, LockKeyhole, UserRound } from "lucide-react";
 import "./ExpertProfile.css";
 import {ParticipationForm,type Participant,type Answers} from "./Participation";
@@ -120,29 +120,50 @@ export function ExpertProfile({
   const chosen = (list: Option[], ids: string[]) =>
     list.filter((o) => ids.includes(o.id));
   const verified = chosen(directions, a.verified);
-  const saved = state === "Профиль сохранён";
+  const dirty = state === "Изменения не сохранены";
+  useEffect(() => {
+    if (!dirty) return;
+    const preventLoss = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", preventLoss);
+    return () => window.removeEventListener("beforeunload", preventLoss);
+  }, [dirty]);
+  const checks = [
+    { id: "ep-regions", ok: !!area.length, hint: "Выберите хотя бы один регион работы." },
+    { id: "ep-work", ok: !accepts || work.some(x => ["exam","review","joint","complex"].includes(x)),
+      hint: "Выберите вид работы или отключите приём заказов." },
+    { id: "participation-01", ok: !!answers.goals?.length, hint: "Отметьте, что вам интересно в сообществе." },
+    { id: "participation-02", ok: !!(answers.declined || contributions.length || answers.committee?.length),
+      hint: "Выберите формат участия или отметьте «Пока не готов»." },
+  ];
+  if (other !== null) checks.unshift({ id: "ep-other", ok: !!other.trim(), hint: "Укажите вид экспертизы." });
+  if (sroClaim && !p?.sro) checks.unshift({ id: "ep-sro", ok: !!sroNumber.trim(), hint: "Укажите номер в реестре СРО." });
+  const missing = checks.filter(item => !item.ok);
+  const complete = checks.length - missing.length;
   return (
     <form
       className="ep-form"
-      onChange={() => {
+      data-dirty={dirty}
+      onInvalid={e => warn((e.target as HTMLInputElement).validationMessage)}
+      onChange={e => {
+        if (e.target instanceof HTMLInputElement && e.target.type === "search") return;
         say("Изменения не сохранены");
         warn("");
       }}
       onSubmit={(e) => {
         e.preventDefault();
-        if (!area.length) {
-          warn("Выберите хотя бы один регион работы.");
+        if (missing.length) {
+          const { id, hint } = missing[0];
+          warn(hint);
+          const block = document.getElementById(id);
+          const details = block?.querySelector("details");
+          if (details) details.open = true;
+          block?.focus({preventScroll: true});
+          block?.scrollIntoView({block: "start"});
           return;
         }
-        if (
-          accepts &&
-          !work.some((x) => ["exam", "review", "joint", "complex"].includes(x))
-        ) {
-          warn("Выберите вид работы или отключите приём заказов.");
-          return;
-        }
-        if (!answers.goals?.length) return warn("Отметьте ваши интересы в разделе 01.");
-        if (!answers.declined && !contributions.length && !answers.committee?.length) return warn("Выберите формат участия в разделе 02 или 03 либо отметьте «Пока не готов».");
         save(
           {
             action: "account", sroClaim,sroNumber,shareCredentials, participation:answers, contributions, topics,
@@ -271,9 +292,9 @@ export function ExpertProfile({
             {o.name} ×
           </button>
         ))}
-        <OtherDirection value={other} set={setOther} />
+        <div id="ep-other" tabIndex={-1}><OtherDirection value={other} set={setOther} /></div>
       </section>
-      <section>
+      <section id="ep-sro" tabIndex={-1}>
         <h2>Участие в СРО «ЦСЭ»</h2>
         {p?.sro ? <span className="pc-tag">Участник СРО «ЦСЭ»</span> : <>
           <label><input type="checkbox" checked={sroClaim} onChange={e=>claim(e.target.checked)}/>Я участник СРО «ЦСЭ»</label>
@@ -335,7 +356,7 @@ export function ExpertProfile({
          <p>Проверьте текст перед сохранением. Администраторы видят полную анкету.</p>
         </details>
       </section>
-      <section>
+      <section id="ep-regions" tabIndex={-1}>
         <h2>Где вы работаете?</h2>
         <details open={!a.regions.length}><summary>Изменить регионы · {chosen(regions,area).map(r=>r.name).join(", ")||"Выберите регион"}</summary>
         <p>Отметьте один или несколько регионов.</p>
@@ -346,6 +367,7 @@ export function ExpertProfile({
             key={x.id}
             onClick={() => {
               setArea(flip(area, x.id));
+              warn("");
               say("Изменения не сохранены");
             }}
           >
@@ -391,7 +413,7 @@ export function ExpertProfile({
           Готов выезжать в другие регионы
         </label>
       </section>
-      <section>
+      <section id="ep-work" tabIndex={-1}>
         <h2>Какие заказы вам предлагать?</h2>
         <div className="pc-checks">
           {Object.entries(labels).map(([key, label]) => (
@@ -420,28 +442,20 @@ export function ExpertProfile({
         </p>
       </section>
       <ParticipationForm {...{answers,update,contributions,setContributions,topics,setTopics}}/>
-      <section className="ep-footer">
-        <div className="pc-row">
-          <button type="submit" className="primary">
-            {p ? "Сохранить профиль" : "Сохранить и настроить уведомления"}
-          </button>
-          <span role="status">{state}</span>
+      {p && <div className="pc-actions">
+        <a href="/pilot?tab=messages&settings=1">Настроить уведомления</a>
+      </div>}
+      <div className="ep-footer">
+        <div className="ep-progress">
+          <strong>Обязательные пункты · {complete} из {checks.length}</strong>
+          <progress aria-label="Заполнение анкеты" value={complete} max={checks.length}/>
+          {error ? <span role="alert">{error}</span> :
+            <span role="status">{state || (p ? "Можно изменить ответы" : "Далее — настройка уведомлений")}</span>}
         </div>
-        {error && (
-          <div role="alert" className="pc-alert">
-            {error}
-          </div>
-        )}
-        {(saved || p) && (
-          <>
-            <h3>Что дальше?</h3>
-            <div className="pc-actions">
-
-              <a href="/pilot?tab=messages&settings=1">Настроить уведомления</a>
-            </div>
-          </>
-        )}
-      </section>
+        <button type="submit" className="primary">
+          {p ? "Сохранить профиль" : "Сохранить и продолжить"}
+        </button>
+      </div>
     </form>
   );
 }

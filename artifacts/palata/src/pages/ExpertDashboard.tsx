@@ -915,7 +915,7 @@ function MarketTab({ userId, profile, allDirections, liveMatchStatuses }: {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h2 className="text-sm font-bold text-slate-700">Заказы на рынке</h2>
+        <h2 className="text-sm font-bold text-slate-700">Биржа заказов</h2>
         {state.kind === "ok" && (
           <button onClick={() => loadMarket()} className="text-xs text-[#0F4C9A] hover:underline">Обновить</button>
         )}
@@ -973,14 +973,14 @@ function MarketTab({ userId, profile, allDirections, liveMatchStatuses }: {
 
       {state.kind === "ok" && !profile?.accepts_requests && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-700">
-          Для просмотра рынка включите приём заявок в профиле.
+          Чтобы видеть заявки на бирже заказов, включите приём заявок в профиле.
         </div>
       )}
 
       {state.kind === "ok" && profile?.accepts_requests && filtered.length === 0 && (
         <div className="text-center py-12 text-slate-400 text-sm">
           <Briefcase className="w-8 h-8 mx-auto mb-2 opacity-30" />
-          <p>Нет подходящих заказов на рынке</p>
+          <p>На бирже пока нет подходящих заказов</p>
           <p className="text-xs mt-1 text-slate-300">Заказы появятся, когда автоподбор не найдёт совпадений</p>
         </div>
       )}

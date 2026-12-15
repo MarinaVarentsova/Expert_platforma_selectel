@@ -7,6 +7,33 @@
   font-size: 15px;
   overflow-wrap: anywhere;
 }
+.pilot .pc-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 16px;
+}
+.pilot .pc-exchange .pc-metrics button {
+  display: block;
+  text-align: left;
+  padding: 12px;
+  border: 1px solid #c7dcf1;
+  border-radius: 14px;
+  color: #193b65;
+  background: #f5f9ff;
+  line-height: 1.3;
+  white-space: normal;
+}
+.pilot .pc-exchange .pc-metrics button[aria-pressed="true"] {
+  background: #114fa4;
+  color: white;
+  border-color: #114fa4;
+}
+.pc-metrics strong { display: block; font-size: 24px; margin-bottom: 3px; }
+@media (max-width: 770px) {
+  .pilot .pc-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .pilot .pc-exchange .pc-metrics button { padding: 9px; font-size: 13px; }
+}
 .pilot fieldset {
   min-width: 0;
 }

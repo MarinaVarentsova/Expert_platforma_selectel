@@ -56,6 +56,7 @@ type Card = {
   extra_directions?: string[];
 };
 type Job = {
+  reply_count?: number;
   allow_market: boolean;
   coordination?: {
     owner: string;
@@ -469,23 +470,25 @@ function Composer({
               checked={scope === "market"}
               onChange={(e) => setScope(e.target.checked ? "market" : "closed")}
             />
-            Разрешаю координатору разместить описание на рынке после уточнения
-            направления
+            Разрешаю координатору ПСЭ опубликовать мою заявку на бирже заказов
+            после уточнения вида экспертизы.
           </label>
         )}
         {target ? (
           <p>
-            Предложение увидит выбранный эксперт. На общий рынок оно не попадёт.
+            Приглашение получит выбранный эксперт. На бирже заказов оно не появится.
           </p>
         ) : special || !ids.length ? (
           <p>
-            Обращение получит координатор ПСЭ. На рынке оно пока не появится.
+            {special || scope === "closed"
+              ? "Заявку получит координатор ПСЭ. Она останется вне биржи заказов."
+              : "Сначала заявку получит координатор ПСЭ. После публикации её увидят в своих кабинетах эксперты подходящего профиля."}
           </p>
         ) : (
           <label>
             Размещение
             <select value={scope} onChange={(e) => setScope(e.target.value)}>
-              <option value="market">На рынке подходящим специалистам</option>
+              <option value="market">Биржа заказов · подходящим экспертам</option>
               <option value="closed">Только координатору ПСЭ</option>
             </select>
           </label>
@@ -495,7 +498,7 @@ function Composer({
             ? "Отправить приглашение"
             : special || !ids.length || scope === "closed"
               ? "Передать координатору"
-              : "Разместить на рынке"}
+              : "Опубликовать на бирже заказов"}
         </button>
       </form>
     </section>
@@ -1156,11 +1159,20 @@ function JobCard({
                 ? "У координатора"
                 : j.scope === "direct"
                   ? "Личное предложение"
-                  : "На рынке"}
+                  : "На бирже заказов"}
           </b>
         </div>
         <h2><i className={"pse-icon ico-"+(j.kind==="review"?"review":j.kind==="joint"?"team":j.kind==="corporate"?"building":"case")} />{kinds[j.kind]}</h2>
         <p>{j.summary}</p>
+        {admin && !j.result && j.scope === "market" && (
+          <span className="pc-tag">{j.reply_count == null ? "Нет данных об откликах" :
+            j.reply_count ? "Откликов · " + j.reply_count : "Пока без откликов"}</span>
+        )}
+        {j.scope === "closed" && !j.result && !["court","corporate"].includes(j.kind) && (
+          <p>{!j.directions.length && j.allow_market
+            ? "Автор разрешил публикацию на бирже после уточнения вида экспертизы."
+            : "Публикацию на бирже может запустить только автор заявки."}</p>
+        )}
         <p>
           {[names(d.directions, j.directions), j.other_direction]
             .filter(Boolean)
@@ -1223,16 +1235,17 @@ function JobCard({
               <Directions list={d.directions} ids={ids} set={setIds} />
             )}{" "}
             <button
+              disabled={!j.directions.length && !ids.length}
               onClick={() => {
                 if (
                   confirm(
-                    "Разместить это описание на рынке для подходящих специалистов?",
+                    "Опубликовать заявку на бирже заказов для экспертов подходящего профиля?",
                   )
                 )
                   void send({ action: "publish", job: j.id, directions: ids });
               }}
             >
-              Опубликовать на рынке
+              Опубликовать на бирже заказов
             </button>
           </>
         )}
@@ -1323,7 +1336,7 @@ async function downloadReport(d: Data) {
         ? "Закрытое"
         : r.scope === "direct"
           ? "Адресное"
-          : "Рынок",
+          : "Биржа заказов",
       names(d.directions, r.directions),
       String(r.discussions),
       r.first_reply || "",
@@ -1353,7 +1366,22 @@ async function downloadReport(d: Data) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+type ExchangeView = "open" | "queue" | "answered" | "waiting";
+
+function exchangeSummary(jobs: Job[]) {
+  const open = jobs.filter(j => j.scope === "market" && !j.result);
+  const queue = jobs.filter(j => !j.result && j.scope === "closed" &&
+    !["court", "corporate"].includes(j.kind) && !j.directions.length && j.allow_market);
+  const answered = open.filter(j => (j.reply_count ?? 0) > 0);
+  const waiting = open.filter(j => j.reply_count === 0);
+  const replies = open.some(j => j.reply_count == null) ? null :
+    answered.reduce((sum, j) => sum + (j.reply_count ?? 0), 0);
+  return { open, queue, answered, waiting, replies };
+}
+
 function Workspace({ owner }: { owner: string }) {
+  const [view, setView] = useState<ExchangeView>("open");
+  const [published, setPublished] = useState("");
   const [selected, focus] = useState<Notice>();
   const [d, setData] = useState<Data>(),
     [error, setError] = useState(""),
@@ -1386,9 +1414,15 @@ function Workspace({ owner }: { owner: string }) {
     };
   }, []);
   const go = (next: string) => {
+    if (document.querySelector('.ep-form[data-dirty="true"]')) {
+      if (next === "profile") return;
+      if (!confirm("Изменения в анкете не сохранены. Перейти в другой раздел и потерять изменения?")) return;
+    }
+    setView("open");
+    setPublished("");
     focus(undefined);
     if (location.pathname === "/pilot" || (location.pathname === "/customer/new-request" && next!=="new")) {
-      const tabPath = ["messages", "settings", "profile", "catalog"].includes(next)
+      const tabPath = ["messages", "settings", "profile", "catalog", "exchange", "market"].includes(next)
         ? "?tab=" + next
         : "";
       history.replaceState(null, "", "/pilot" + tabPath);
@@ -1414,6 +1448,10 @@ function Workspace({ owner }: { owner: string }) {
       if (payload.action === "completeNotifications") go(d?.cert ? "market" : "profile");
       if (payload.action === "create") go("own");
       if (payload.action === "reply") go("work");
+      if (payload.action === "publish" && d?.role === "admin") {
+        go("exchange");
+        setPublished(short(String(payload.job)));
+      }
       after?.(result);
     } catch (e) {
       setError((e as Error).message);
@@ -1443,6 +1481,7 @@ function Workspace({ owner }: { owner: string }) {
   const setup=expert && d.profile?.participation?.notificationsPending===true;
   const current = setup ? "notifications" : expert && !d.profile ? "profile" :
     tab ||
+    (admin && new URLSearchParams(location.search).get("tab") === "exchange" ? "exchange" : "") ||
     (admin && new URLSearchParams(location.search).get("tab")==="catalog" ? "catalog" : "") ||
     (new URLSearchParams(location.search).get("tab") === "messages"
       ? "messages"
@@ -1469,8 +1508,9 @@ function Workspace({ owner }: { owner: string }) {
     setKind(k);
     go("new");
   };
+  const exchange = admin && current === "exchange" ? exchangeSummary(d.jobs) : null;
   const list = (
-    current === "market"
+    exchange ? exchange[view] : current === "market"
       ? d.market
       : d.jobs.filter(
           (j) => current === "all" || (current === "own" ? j.own : !j.own),
@@ -1492,12 +1532,12 @@ function Workspace({ owner }: { owner: string }) {
   );
   const tabs: [string, string, typeof Users][] = [
     ...(expert && d.can
-      ? [["market", "Доступные заказы", ClipboardList] as [string, string, typeof Users]]
+      ? [["market", "Биржа заказов", ClipboardList] as [string, string, typeof Users]]
       : []),
     ["own", "Мои обращения", ClipboardList],
   ];
   if (expert) tabs.push(["work", "Мои заказы", MessagesSquare]);
-  if (admin) tabs.unshift(["all", "Все обращения", ClipboardList]);
+  if (admin) tabs.unshift(["all", "Все обращения", ClipboardList], ["exchange", "Управление биржей", ClipboardList]);
   if (d.can || admin)
     tabs.push(["catalog", admin ? "База экспертов" : "Каталог коллег", Users]);
   if (expert) tabs.unshift(["profile", "Мой профиль", UserRound]);
@@ -1559,15 +1599,16 @@ function Workspace({ owner }: { owner: string }) {
         <p>Приём заказов приостановлен. Его можно включить в профиле.</p>
       )}
       {d.mayCreate &&
+        !setup && (!expert || !!d.profile) && !exchange &&
         current !== "messages" &&
         current !== "new" &&
         current !== "profile" && (
           <div className="pc-actions">
             {expert ? (
               <>
-                <button className="primary" onClick={() => go("market")}>
-                  <i className="pse-icon ico-case"/>Получить заказ
-                </button>
+                {d.can && current !== "market" && <button className="primary" onClick={() => go("market")}>
+                  <i className="pse-icon ico-case"/>Открыть биржу заказов
+                </button>}
                 <button onClick={() => create("transfer")}>
                   <i className="pse-icon ico-send"/>Передать заказ
                 </button>
@@ -1589,7 +1630,7 @@ function Workspace({ owner }: { owner: string }) {
             )}
           </div>
         )}
-      {admin && current !== "messages" && current !== "catalog" && (
+      {admin && !exchange && current !== "messages" && current !== "catalog" && (
         <button
           onClick={() => downloadReport(d).catch((e) => setError(e.message))}
         >
@@ -1624,7 +1665,8 @@ function Workspace({ owner }: { owner: string }) {
           </div>
         )}
         {setup ? (<>
-          <h2>Профиль сохранён. Выберите, о чём вам писать</h2>
+          <h2 role="status">Ваш профиль успешно создан</h2>
+          <p>Выберите, о чём получать письма, и сохраните настройки, чтобы завершить регистрацию.</p>
           <Notifications owner={owner} role={d.role} finishing={busy} email={d.account?.email} finish={emailTopics=>void send({action:"completeNotifications",emailTopics})}/>
         </>) : current === "profile" && d.account ? (
           <ExpertProfile
@@ -1677,6 +1719,31 @@ function Workspace({ owner }: { owner: string }) {
           />
         ) : (
           <>
+            {exchange && <section className="pc-exchange">
+              <h2>Управление биржей</h2>
+              {published && <p role="status">Заявка № {published} опубликована на бирже заказов.</p>}
+              <div className="pc-metrics" role="group" aria-label="Отбор заявок биржи">
+                {([
+                  ["open", "На бирже", exchange.open.length],
+                  ["queue", "Ждут публикации", exchange.queue.length],
+                  ["answered", "Всего откликов", exchange.replies ?? "—"],
+                  ["waiting", "Без откликов", exchange.replies == null ? "—" : exchange.waiting.length],
+                ] as const).map(([key, label, count]) =>
+                  <button key={key} aria-pressed={view === key} onClick={() => {
+                    setView(key); setFilter(""); setQ(""); setPublished("");
+                  }}><strong>{count}</strong>{label}</button>)}
+              </div>
+              <p>{view === "queue"
+                ? "Автор разрешил публикацию. Уточните вид экспертизы, выберите направление и опубликуйте заявку. Остальные обращения доступны в разделе «Все обращения»."
+                : view === "answered" ? "Заявки с откликами. Счётчик учитывает каждый отклик на открытые заказы."
+                : view === "waiting" ? "На эти открытые заявки пока никто не откликнулся."
+                : "Открытые заявки без назначенного исполнителя. Их видят эксперты подходящего профиля в личном кабинете."}</p>
+              <b aria-live="polite">Найдено заявок · {list.length}</b>
+            </section>}
+            {current === "market" && <>
+              <h2>Биржа заказов</h2>
+              <p>Здесь собраны заявки по вашему профилю. После отклика заявка перейдёт в «Мои заказы».</p>
+            </>}
             <div className="pc-row pc-filter">
               <Search size={18} />
               <input
@@ -1716,12 +1783,14 @@ function Workspace({ owner }: { owner: string }) {
                 <h2>
                   {q || filter
                     ? "Совпадений нет"
+                    : exchange ? "В этой группе пока нет заявок"
                     : current === "market"
                       ? "Подходящих заказов пока нет"
                       : "Здесь пока нет обращений"}
                 </h2>
                 <p>
-                  {current === "market"
+                  {exchange ? "Выберите другую группу заявок или измените условия поиска."
+                    : current === "market"
                     ? "Проверьте направления, регион и настройки участия. Здесь появятся подходящие предложения."
                     : current === "work"
                       ? "Здесь появятся приглашения и ваши отклики."

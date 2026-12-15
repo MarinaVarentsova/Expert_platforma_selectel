@@ -41,7 +41,7 @@ function AnswersGroup({
   hint: string;
 }) {
   return (
-    <section className="ps-block">
+    <section className="ps-block" id={"participation-" + index} tabIndex={-1}>
       <h2>
         <span>{index}</span>
         {title}

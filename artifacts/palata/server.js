@@ -1,4 +1,7 @@
+import { pilotPrivacy } from "./lib/pilot-privacy.js";
 import express from "express";
+import {enroll} from "./lib/enroll.js";
+import { pilotRouter } from "./lib/pilot-router.js";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
@@ -129,6 +132,8 @@ app.use((_req, res, next) => {
 // 64 KB cap applied BEFORE any handler runs and BEFORE the JSON is allocated.
 // All other endpoints keep the existing 50 MB limit unchanged.
 const PROTECTED_BODY_PATHS = new Set([
+  "/api/palata/enroll",
+  "/api/palata/check-expert",
   "/api/ai-detect-direction",
   "/api/palata/requests",
 ]);
@@ -218,9 +223,9 @@ async function proxyAuthRequest(req, res) {
   const qs = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
   const upstreamUrl = `${AUTH_SERVICE_URL}${req.originalUrl.split("?")[0]}${qs}`;
 
-  console.log("[AUTH-PROXY] targetUrl =", upstreamUrl);
 
   const headers = { "Content-Type": "application/json" };
+  if (process.env.PSE_LIVE === "1") headers["X-Forwarded-For"] = getClientIp(req);
   const auth = req.headers["authorization"];
   if (auth) headers["Authorization"] = auth;
 
@@ -387,6 +392,7 @@ app.get("/api/debug/palata-cert-import-schema", async (_req, res) => {
 });
 } // end: NODE_ENV !== "production" debug routes
 
+if (process.env.PSE_LIVE === "1") enroll(app,pool,AUTH_SERVICE_URL,requireAuth);
 app.all(/^\/api\/auth(\/.*)?$/, (req, res) => {
   proxyAuthRequest(req, res).catch((err) => {
     const stack = err instanceof Error ? err.stack : String(err);
@@ -5094,6 +5100,9 @@ async function handleCreateRequest(req, res) {
 }
 
 app.post("/api/palata/requests", (req, res) => {
+  if (process.env.PALATA_PILOT === "1") {
+    return res.status(409).json({ success:false, message:"Откройте новую форму обращения в кабинете." });
+  }
   handleCreateRequest(req, res).catch(err => {
     if (err instanceof UpstreamTimeoutError) return res.status(503).json({ success: false, error: err.userMessage });
     console.error("[REQUEST-CREATE] unhandled error", { stack: err.stack });
@@ -6172,6 +6181,7 @@ async function handleAdminDeleteUser(req, res) {
 
   // ── 4. Collect summary (always — for dry_run response and live audit) ──────
   const summary = await collectUserDataSummary(pool, userId, role);
+  if (dryRun && process.env.PALATA_PILOT === "1") Object.assign(summary, await pilotPrivacy(pool, userId));
 
   if (dryRun) {
     console.log("[ADMIN-DELETE-USER] dry_run complete", { userId, role });
@@ -6190,6 +6200,7 @@ async function handleAdminDeleteUser(req, res) {
     } else {
       anonymizedCounts = await anonymizeExpert(client, userId);
     }
+    if (process.env.PALATA_PILOT === "1") Object.assign(anonymizedCounts, await pilotPrivacy(client, userId, false));
     await client.query("COMMIT");
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});
@@ -7111,6 +7122,18 @@ app.post("/api/palata/notify", (req, res) => {
   });
 });
 
+if (process.env.PALATA_PILOT === "1") {
+  app.use("/api/palata/pilot", pilotRouter({
+    pool, requireAuth,
+    start: process.env.PALATA_PILOT_START,
+    months: process.env.PALATA_PILOT_MONTHS || 3,
+  }));
+}
+// One origin and one Coolify resource. Keep landing pages separate from the SPA shell.
+if (process.env.PALATA_PILOT === "1") {
+  const { default: landing } = await import("./dist/landing/serve.cjs");
+  app.use(landing);
+}
 app.use(express.static(STATIC_DIR));
 
 // ─── SPA routing: smart 404 + noindex injection ───────────────────────────────
@@ -7120,7 +7143,8 @@ function isKnownSpaRoute(p) {
   if (
     p === "/" || p === "/login" || p === "/register" ||
     p === "/forgot-password" || p === "/reset-password" ||
-    p === "/auth/callback" || p === "/expert"
+    p === "/auth/callback" || p === "/expert" ||
+    (p === "/pilot" && process.env.PALATA_PILOT === "1")
   ) return true;
   if (/^\/customer(\/.*)?$/.test(p)) return true;
   if (/^\/admin(\/.*)?$/.test(p)) return true;
@@ -7135,7 +7159,7 @@ function isPrivateRoute(p) {
     p === "/forgot-password" || p === "/reset-password" ||
     p === "/auth/callback" ||
     /^\/customer(\/.*)?$/.test(p) ||
-    p === "/expert" ||
+    p === "/expert" || p === "/pilot" ||
     /^\/admin(\/.*)?$/.test(p) ||
     /^\/requests\//.test(p)
   );
@@ -7196,7 +7220,7 @@ app.get(/(.*)/, (req, res) => {
   res.set("Content-Type", "text/html").send(html);
 });
 
-app.listen(PORT, "0.0.0.0", () => {
+app.listen(PORT, process.env.PSE_LOOPBACK_ONLY === "1" ? "127.0.0.1" : "0.0.0.0", () => {
   console.log(`[PALATA-PROD-SERVER] listening on port ${PORT}`);
   console.log(`[PALATA-PROD-SERVER] serving static files from ${STATIC_DIR}`);
   console.log(`[PALATA-PROD-SERVER] proxying /api/auth/* -> ${AUTH_SERVICE_URL}/api/auth/*`);

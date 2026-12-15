@@ -84,7 +84,19 @@ export default function Login() {
 
   useEffect(() => {
     if (state.kind === "authenticated") {
-      const url = ROLE_DESTINATIONS[state.user.role] ?? "/";
+      const alert = sessionStorage.getItem("pse-alert");
+      sessionStorage.removeItem("pse-alert");
+      if (import.meta.env.VITE_PALATA_PILOT === "1" && alert && /^[a-f0-9-]{36}$/i.test(alert)) {
+        navigate("/pilot?tab=messages&alert=" + alert);
+        return;
+      }
+      const intent = sessionStorage.getItem("palata-pilot-intent");
+      sessionStorage.removeItem("palata-pilot-intent");
+      const url = import.meta.env.VITE_PALATA_PILOT === "1" && state.user.role === "customer" && intent && ["exam","review","corporate"].includes(intent)
+        ? "/customer/new-request?kind=" + intent
+        : import.meta.env.VITE_PALATA_PILOT === "1" && state.user.role === "expert"
+          ? "/pilot"
+          : ROLE_DESTINATIONS[state.user.role] ?? "/";
       navigate(url);
     }
   }, [state, navigate]);
@@ -116,14 +128,12 @@ export default function Login() {
 
   return (
     <div className="min-h-[calc(100vh-72px)] flex items-center justify-center px-4 sm:px-6 py-8 bg-[#F4F4F4]">
-      <div className="w-full max-w-sm">
+      <div className="pse-login w-full max-w-sm">
 
         {/* Brand mark */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 rounded-full bg-[#002B5C] flex items-center justify-center mb-4">
-            <span className="text-sm font-bold text-white">СЭ</span>
-          </div>
-          <h1 className="text-xl font-bold text-[#111111]">Вход в систему</h1>
+          <i className="pse-icon ico-case" aria-hidden="true" />
+          <h1 className="text-xl font-bold text-[#111111]">Вход в личный кабинет</h1>
           <p className="text-sm text-[#666666] mt-1 text-center">Палата судебных экспертов</p>
         </div>
 

@@ -91,7 +91,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const meResult = await authMe(token);
     console.log("[PALATA-SESSION] auth me result", {
       user_id: meResult.success ? meResult.user_id : null,
-      email: meResult.success ? meResult.email : null,
     });
     if (!meResult.success) {
       authLogout();
@@ -160,7 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: string,
     password: string,
   ): Promise<{ error: string | null }> => {
-    console.log("[PALATA-SESSION] signIn start", { email });
+
 
     const loginResult = await authLogin(email, password);
     console.log("[PALATA-SESSION] access_token received", {
@@ -176,7 +175,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const meResult = await authMe(token);
     console.log("[PALATA-SESSION] auth me result", {
       user_id: meResult.success ? meResult.user_id : null,
-      email: meResult.success ? meResult.email : null,
     });
     if (!meResult.success) {
       console.error("[PALATA-SESSION] /me failed, logging out", { message: meResult.message });

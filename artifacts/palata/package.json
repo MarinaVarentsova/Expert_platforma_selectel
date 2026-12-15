@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
-    "build": "vite build --config vite.config.ts",
+    "build": "vite build --config vite.config.ts && node landing/publish.cjs",
+    "test:landing": "node landing/test-public.cjs && node landing/test-consent.cjs",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "start": "node server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit"
@@ -79,6 +80,7 @@
     "@workspace/ai-detect": "workspace:*",
     "express": "^5.2.1",
     "pg": "^8.20.0",
+    "web-push": "3.6.7",
     "xlsx": "^0.18.5"
   }
 }

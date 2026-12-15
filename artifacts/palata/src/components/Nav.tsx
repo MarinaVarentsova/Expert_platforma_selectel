@@ -1,17 +1,19 @@
+import { PseBell } from "./PseBell";
 import { Link, useLocation } from "wouter";
 import { LogOut, ChevronDown, Menu, X } from "lucide-react";
 import { useAuth } from "@/lib/useAuth";
 import type { PalataRole } from "@/lib/authContext";
 import { useState, useRef, useEffect } from "react";
-import { PlatformStatusBadge } from "@/components/PlatformStatusBadge";
+import brand from "../pse/logo-relief.webp";
 
 type NavLink = { to: string; label: string };
 
 const ROLE_LINKS: Record<PalataRole, NavLink[]> = {
-  customer: [{ to: "/customer", label: "ЛК заказчика" }],
-  expert:   [{ to: "/expert",   label: "ЛК эксперта" }],
+  customer: [{ to: "/customer", label: "Кабинет заказчика" }],
+  expert:   [{ to: import.meta.env.VITE_PALATA_PILOT === "1" ? "/pilot?tab=profile" : "/expert",   label: "Кабинет эксперта" }],
   admin: [
     { to: "/admin",          label: "Панель" },
+    { to: "/pilot?tab=catalog", label: "Участники" },
     { to: "/admin/metrics",  label: "Метрики" },
     { to: "/admin/experts",  label: "Эксперты" },
     { to: "/admin/settings", label: "Настройки" },
@@ -19,16 +21,9 @@ const ROLE_LINKS: Record<PalataRole, NavLink[]> = {
 };
 
 const PUBLIC_LINKS = [
-  { id: "platform",   label: "Платформа" },
-  { id: "customers",  label: "Заказчикам" },
-  { id: "experts",    label: "Экспертам" },
-  { id: "palata-org", label: "О Палате" },
+  { id: "/", label: "Заказчикам" },
+  { id: "/experts", label: "Экспертам" },
 ];
-
-function scrollTo(id: string) {
-  const el = document.getElementById(id);
-  if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-}
 
 export default function Nav() {
   const [location] = useLocation();
@@ -40,6 +35,7 @@ export default function Nav() {
   const isLoading       = state.kind === "loading";
   const isAuthenticated = state.kind === "authenticated";
   const user            = isAuthenticated ? state.user : null;
+  const CabinetLink = import.meta.env.VITE_PALATA_PILOT === "1" ? "a" : Link;
   const roleLinks: NavLink[] = isAuthenticated ? (ROLE_LINKS[user!.role] ?? []) : [];
 
   console.log("[header] render", {
@@ -53,7 +49,7 @@ export default function Nav() {
   }
 
   function isActive(to: string) {
-    return location === to || location.startsWith(to + "/");
+    return location === to.split("?")[0] || (to !== "/admin" && location.startsWith(to + "/"));
   }
 
   useEffect(() => {
@@ -68,11 +64,7 @@ export default function Nav() {
 
   function handlePublicLink(id: string) {
     setMobileOpen(false);
-    if (location === "/") {
-      scrollTo(id);
-    } else {
-      window.location.href = `/#${id}`;
-    }
+    window.location.assign(id);
   }
 
   return (
@@ -82,17 +74,13 @@ export default function Nav() {
 
           {/* Brand */}
           <a
-            href="https://палатаэкспертов.рф/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center mr-4 sm:mr-6 cursor-pointer select-none shrink-0"
-          >
-            <img src="/logo.jpg" alt="Палата судебных экспертов" className="h-14 w-auto rounded-lg" />
+            href="/" className="pse-brand">
+            <img src={brand} alt="Палата судебных экспертов" className="h-14 w-auto rounded-lg" />
           </a>
 
           {/* Desktop nav links — public always visible, role links only when authenticated */}
           <div className="hidden lg:flex items-center gap-1 flex-1">
-            {PUBLIC_LINKS.map(({ id, label }) => (
+            {(user?.role==="admin" ? [] : PUBLIC_LINKS).map(({ id, label }) => (
               <button
                 key={id}
                 onClick={() => handlePublicLink(id)}
@@ -105,7 +93,7 @@ export default function Nav() {
             {isAuthenticated && roleLinks.map(({ to, label }) => {
               const active = isActive(to);
               return (
-                <Link key={to} href={to}>
+                <CabinetLink key={to} href={to}>
                   <span className={[
                     "inline-block px-3 py-1.5 rounded-full text-sm transition-all cursor-pointer select-none whitespace-nowrap font-semibold",
                     active
@@ -114,7 +102,7 @@ export default function Nav() {
                   ].join(" ")}>
                     {label}
                   </span>
-                </Link>
+                </CabinetLink>
               );
             })}
           </div>
@@ -125,6 +113,7 @@ export default function Nav() {
           {/* Right side */}
           <div className="flex items-center gap-2">
 
+            {import.meta.env.VITE_PALATA_PILOT === "1" && user && <PseBell key={user.id} owner={user.id} />}
             {/* Authenticated user menu */}
             {isAuthenticated && user && (
               <div className="relative hidden lg:block" ref={menuRef}>
@@ -136,7 +125,7 @@ export default function Nav() {
                   <span className="max-w-[128px] truncate">{user.full_name ?? user.email}</span>
                   <ChevronDown className={["w-3 h-3 text-[#666666] transition-transform", menuOpen ? "rotate-180" : ""].join(" ")} />
                 </button>
-                <PlatformStatusBadge />
+
 
                 {menuOpen && (
                   <div className="absolute right-0 top-full mt-1.5 w-52 bg-white rounded-xl shadow-lg border border-[#D0D0D0] py-1 z-50">
@@ -191,7 +180,7 @@ export default function Nav() {
           <div className="border-b border-[#D0D0D0]">
             <div className="px-4 py-3 space-y-1">
               {/* Always show public links */}
-              {PUBLIC_LINKS.map(({ id, label }) => (
+              {(user?.role==="admin" ? [] : PUBLIC_LINKS).map(({ id, label }) => (
                 <button
                   key={id}
                   onClick={() => handlePublicLink(id)}
@@ -203,7 +192,7 @@ export default function Nav() {
 
               {/* Role links when authenticated */}
               {isAuthenticated && roleLinks.map(({ to, label }) => (
-                <Link key={to} href={to}>
+                <CabinetLink key={to} href={to}>
                   <span className={[
                     "block px-4 py-3 rounded-xl text-sm font-semibold transition-colors cursor-pointer",
                     isActive(to)
@@ -212,7 +201,7 @@ export default function Nav() {
                   ].join(" ")}>
                     {label}
                   </span>
-                </Link>
+                </CabinetLink>
               ))}
 
               {/* Auth buttons when not authenticated */}

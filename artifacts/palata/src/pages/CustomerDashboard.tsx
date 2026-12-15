@@ -392,43 +392,20 @@ export default function CustomerDashboard() {
   }
 
   return (
-    <div className="px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-screen-2xl mx-auto">
+    <div className="px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-screen-2xl mx-auto pse-archive">
 
-      {/* Header */}
-      <div className="mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">Личный кабинет заказчика</p>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-bold text-slate-900">{user.full_name ?? user.email}</h1>
-              {myRating != null && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-xs font-semibold">
-                  <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                  {myRating.toFixed(1)}
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">{user.email}</p>
-            <button
-              onClick={() => setTab(tab === "profile" ? "requests" : "profile")}
-              className={`mt-2 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl border transition-all ${
-                tab === "profile"
-                  ? "bg-[#002B5C] border-[#002B5C] text-white"
-                  : "bg-[#0F4C9A] border-[#0F4C9A] text-white hover:bg-[#002B5C] hover:border-[#002B5C]"
-              }`}
-            >
-              <User className="w-3.5 h-3.5" />
-              Мой профиль
-            </button>
-          </div>
-        </div>
+      <div className="pse-dash-title">
+        <a href="/customer" className="pse-back">← Вернуться к обращениям</a>
+        <h1>Кабинет заказчика</h1>
+        <p>{user.full_name ?? user.email} {myRating != null && <span> ★ {myRating.toFixed(1)}</span>}</p>
       </div>
-
-      {/* Tabs */}
-      <div className="flex items-center gap-1 mb-6 border-b border-slate-200 overflow-x-auto -mx-4 sm:-mx-6 px-4 sm:px-6 scrollbar-none">
+      <div className="pse-history-nav">
+        <TabButton active={tab === "profile"} onClick={() => setTab("profile")}>
+          <User className="w-3.5 h-3.5" /> Мой профиль
+        </TabButton>
         <TabButton active={tab === "requests"} onClick={() => setTab("requests")}>
           <ClipboardList className="w-3.5 h-3.5" />
-          Мои заказы
+          Архив заказов
         </TabButton>
         <TabButton active={tab === "actions"} onClick={() => setTab("actions")}>
           <Zap className="w-3.5 h-3.5" />
@@ -774,7 +751,7 @@ function ProfileView({
   }
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 max-w-4xl">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 max-w-4xl pse-customer-profile">
 
       <div className="xl:col-span-3 flex items-center justify-end gap-3 -mb-2">
         {savedOk && (
@@ -1535,7 +1512,7 @@ function ExpertStartedWorkCard({ item, onDone }: { item: ActionItem; onDone: () 
       <ActionItemHeader item={item} />
       <div className="mt-3 bg-emerald-50 rounded-xl px-4 py-3">
         <p className="text-xs text-emerald-700 font-medium">
-          Эксперт взял заказ в работу. Следите за ходом выполнения в разделе «Мои заказы».
+          Эксперт взял заказ в работу. Следите за ходом выполнения в разделе «Архив заказов».
         </p>
       </div>
       <div className="mt-4">
@@ -1703,7 +1680,7 @@ function ExpertProfileCard({ expert: e, slugMap, busy, selected, anySelected, on
           <div className="flex flex-wrap gap-2">
             {e.palata_registry_verified && (
               <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                <GraduationCap className="w-3 h-3" /> Реестр Палаты {e.palata_registry_number && `#${e.palata_registry_number}`}
+                <GraduationCap className="w-3 h-3" /> Реестр ПСЭ {e.palata_registry_number && `#${e.palata_registry_number}`}
               </span>
             )}
             {e.centrsudexpert_verified && (

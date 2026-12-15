@@ -260,7 +260,7 @@ function ExpertListRow({ expert: e, active, compact, onClick }: {
               )}
               {/* Verified badges */}
               {e.palata_registry_verified && (
-                <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">Палата ✓</span>
+                <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">ПСЭ ✓</span>
               )}
               {e.centrsudexpert_verified && (
                 <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">ЦСЭ ✓</span>
@@ -443,7 +443,7 @@ function ExpertDetailPanel({ expert: e, onClose, onSaved }: {
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <VerifBadge ok={e.palata_registry_verified} label="Палата" num={e.palata_registry_number} />
+              <VerifBadge ok={e.palata_registry_verified} label="ПСЭ" num={e.palata_registry_number} />
               <VerifBadge ok={e.centrsudexpert_verified} label="ЦСЭ" num={e.centrsudexpert_registry_number} />
             </div>
           )}

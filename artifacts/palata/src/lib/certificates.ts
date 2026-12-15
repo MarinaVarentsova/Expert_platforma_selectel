@@ -74,7 +74,9 @@ export async function verifyCertificate(
     is_active: boolean;
   };
 
-  const certsRes = await fetch(`/api/palata/certificates?cert_id=${encodeURIComponent(certId)}`)
+  const certsRes = await (import.meta.env.VITE_PSE_LIVE === "1"
+    ? fetch("/api/palata/check-expert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({number:raw,full_name:fullName})})
+    : fetch(`/api/palata/certificates?cert_id=${encodeURIComponent(certId)}`))
     .then(r => r.json())
     .catch(() => ({ success: false, rows: [] as CertRow[] }));
   const certs: CertRow[] | null = certsRes.rows ?? null;

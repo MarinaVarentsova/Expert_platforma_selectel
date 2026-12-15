@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/lib/authContext";
 import Nav from "@/components/Nav";
+import Pilot from "@/pages/Pilot";
 import Home from "@/pages/Home";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
@@ -24,18 +25,32 @@ import ResetPassword from "@/pages/ResetPassword";
 import ForgotPassword from "@/pages/ForgotPassword";
 import NotFound from "@/pages/not-found";
 
+import "./pse-design.css";
+import { useAuth } from "@/lib/useAuth";
+
 const queryClient = new QueryClient();
+
+function CustomerHome() {
+  const { state } = useAuth();
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  if (import.meta.env.VITE_PALATA_PILOT === "1" && !tab) {
+    if (state.kind === "loading") return <p className="p-8">Проверяем вход…</p>;
+    if (state.kind === "authenticated" && state.user.role === "customer") return <Pilot />;
+  }
+  return <CustomerDashboard />;
+}
 
 function Router() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background pse-shell">
       <Nav />
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/login" component={Login} />
         <Route path="/register" component={Register} />
-        <Route path="/customer" component={CustomerDashboard} />
-        <Route path="/customer/new-request" component={NewRequest} />
+        <Route path="/customer" component={CustomerHome} />
+        {import.meta.env.VITE_PALATA_PILOT === "1" && <Route path="/pilot" component={Pilot} />}
+        <Route path="/customer/new-request" component={import.meta.env.VITE_PALATA_PILOT === "1" ? Pilot : NewRequest} />
         <Route path="/expert" component={ExpertDashboard} />
         <Route path="/admin" component={AdminDashboard} />
         <Route path="/admin/metrics" component={AdminMetrics} />

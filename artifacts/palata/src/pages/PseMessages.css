@@ -1,0 +1,104 @@
+.pse-messages {
+  margin: 20px 0;
+}
+.pse-messages section,
+.pse-messages fieldset {
+  margin-top: 12px;
+}
+.pse-messages details {
+  border-top: 1px solid #dee6f0;
+  padding: 12px 0;
+}
+.pse-messages summary {
+  color: #184778;
+  cursor: pointer;
+  font-weight: 600;
+}
+.pse-messages .pse-choices {
+  overflow-y: auto;
+  max-height: 300px;
+  padding-right: 8px;
+}
+.pse-messages .pse-choices label {
+  font-weight: 400;
+}
+.pse-messages .pse-text {
+  white-space: pre-wrap;
+}
+.pilot .pse-messages .pse-item {
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  background: none;
+  padding: 14px 6px;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+  text-align: left;
+  line-height: 1.5;
+  font-size: 16px;
+  text-decoration: none;
+}
+.pilot .pse-messages .pse-item:hover {
+  background: #f2f7fc;
+}
+.pse-messages .pse-item + .pse-item,
+.pse-peer + .pse-peer {
+  border-top: 1px solid #dee6f0 !important;
+}
+.pse-item span {
+  flex: 1;
+  min-width: 0;
+}
+.pse-item small,
+.pse-peer small,
+.pse-reply small {
+  display: block;
+  color: #51647c;
+  font-size: 13px;
+  font-weight: 400;
+  margin: 3px 0;
+}
+.pse-reply {
+  background: #f0f6fd;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 10px;
+}
+.pse-peer {
+  padding: 10px 0;
+}
+.pse-next {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: #edf5fd;
+  border-radius: 12px;
+  padding: 12px 18px;
+  margin: 12px 0;
+  color: #15477e;
+}
+.pse-next > div {
+  flex: 1;
+  min-width: 170px;
+}
+.pse-messages .pc-actions {
+  margin-bottom: 6px;
+}
+@media (max-width: 580px) {
+  .pilot .pse-messages section {
+    padding: 14px;
+  }
+  .pilot .pse-messages .pse-item {
+    font-size: 15px;
+    gap: 9px;
+  }
+  .pse-messages .pc-row {
+    gap: 6px;
+  }
+  .pse-messages .pc-tabs button {
+    padding: 10px 6px;
+  }
+}

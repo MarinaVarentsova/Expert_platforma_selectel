@@ -94,13 +94,11 @@ export default function ResetPassword() {
 
   return (
     <div className="min-h-[calc(100vh-56px)] flex items-center justify-center px-4 sm:px-6 py-8 bg-[#F4F4F4]">
-      <div className="w-full max-w-sm">
+      <div className="pse-login w-full max-w-sm">
 
         {/* Brand mark */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 rounded-full bg-[#002B5C] flex items-center justify-center mb-4">
-            <span className="text-sm font-bold text-white">СЭ</span>
-          </div>
+          <i className="pse-icon ico-case" aria-hidden="true" />
           <h1 className="text-xl font-bold text-[#111111]">Новый пароль</h1>
           <p className="text-sm text-[#666666] mt-1 text-center">Палата судебных экспертов</p>
         </div>

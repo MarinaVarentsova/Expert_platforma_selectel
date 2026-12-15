@@ -1,3 +1,4 @@
+import { unlink } from "./pilotDevice";
 const PROJECT_CODE = "palata";
 const TOKEN_KEY    = "palata_access_token";
 
@@ -12,6 +13,7 @@ export function setToken(token: string): void {
 }
 
 export function clearToken(): void {
+  if (import.meta.env.VITE_PALATA_PILOT === "1") void unlink(getToken());
   localStorage.removeItem(TOKEN_KEY);
 }
 
@@ -132,9 +134,8 @@ async function authFetch<T>(
 ): Promise<T | AuthError> {
   const method = options.method ?? "GET";
   console.log("[AUTH-CLIENT] request start", {
-    url: path,
+    url: path.split("?")[0],
     method,
-    email: meta.email,
     project_code: meta.project_code,
   });
 
@@ -146,7 +147,7 @@ async function authFetch<T>(
     });
   } catch (err) {
     console.error("[AUTH-CLIENT] network error", {
-      url: path,
+      url: path.split("?")[0],
       method,
       error: String(err),
     });
@@ -155,7 +156,7 @@ async function authFetch<T>(
 
   const contentType = res.headers.get("content-type") ?? "";
   console.log("[AUTH-CLIENT] response", {
-    url: path,
+    url: path.split("?")[0],
     method,
     status: res.status,
     ok: res.ok,
@@ -167,7 +168,7 @@ async function authFetch<T>(
     rawText = await res.text();
   } catch (err) {
     console.error("[AUTH-CLIENT] failed to read response body", {
-      url: path,
+      url: path.split("?")[0],
       method,
       error: String(err),
     });
@@ -183,11 +184,10 @@ async function authFetch<T>(
     body = JSON.parse(rawText);
   } catch {
     console.error("[AUTH-CLIENT] non-json body preview", {
-      url: path,
+      url: path.split("?")[0],
       method,
       status: res.status,
       contentType,
-      preview: rawText.slice(0, 500),
     });
     return {
       success: false,
@@ -200,10 +200,9 @@ async function authFetch<T>(
     const b = (typeof body === "object" && body !== null) ? body as Record<string, unknown> : {};
     const msg = String(b["message"] ?? b["error"] ?? `HTTP ${res.status}`);
     console.error("[AUTH-CLIENT] error response body", {
-      url: path,
+      url: path.split("?")[0],
       method,
       status: res.status,
-      message: msg,
     });
     return { success: false, message: msg, status: res.status };
   }
@@ -260,7 +259,7 @@ export async function login(
     console.log("[AUTH-CLIENT] login success", { user_id: result.user_id });
     setToken(result.access_token);
   } else {
-    console.error("[AUTH-CLIENT] login failed", { email, project_code: PROJECT_CODE, message: result.message, status: result.status });
+    console.error("[AUTH-CLIENT] login failed", { status: result.status });
   }
 
   return result;

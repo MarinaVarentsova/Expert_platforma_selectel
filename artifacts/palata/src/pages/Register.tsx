@@ -33,8 +33,9 @@ function Label({ children, required }: { children: React.ReactNode; required?: b
 
 export default function Register() {
   const [, navigate] = useLocation();
-  const [step, setStep] = useState<Step>("role");
-  const [role, setRole] = useState<Role>("customer");
+  const expertLink = import.meta.env.VITE_PALATA_PILOT === "1" && new URLSearchParams(window.location.search).get("role") === "expert";
+  const [step, setStep] = useState<Step>(expertLink || (import.meta.env.VITE_PALATA_PILOT === "1" && new URLSearchParams(window.location.search).get("role")==="customer") ? "form" : "role");
+  const [role, setRole] = useState<Role>(expertLink ? "expert" : "customer");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPwd, setShowPwd] = useState(false);
@@ -123,6 +124,10 @@ export default function Register() {
     setError(null);
 
     // ── Client-side validation ─────────────────────────────────────────────
+    if (!/^\+?[\d\s().-]+$/.test(phone.trim()) || !/^\d{10,15}$/.test(phone.replace(/\D/g,""))) {
+      setError("Укажите телефон с кодом города или страны."); return;
+    }
+    if (role==="expert" && centrsudOk && !centrsudNum.trim()) {setError("Укажите номер в реестре СРО «ЦСЭ».");return;}
     if (!fullName.trim()) { setError("Введите ФИО"); return; }
     if (password.length < 8) { setError("Пароль должен быть не менее 8 символов"); return; }
     if (password !== confirmPwd) { setError("Пароли не совпадают"); return; }
@@ -133,6 +138,8 @@ export default function Register() {
 
     setLoading(true);
 
+    let accountCreated = false;
+    try {
     // ── Email duplicate check in Palata DB (PostgreSQL) ────────────────────
     {
       const checkRes = await fetch("/api/palata/customer-register/check-email", {
@@ -161,7 +168,7 @@ export default function Register() {
       }
 
       for (let i = 0; i < certNumbers.length; i++) {
-        if (certNumbers[i].trim() && !preVerified[i]) {
+        if (certNumbers[i].trim() ) {
           preVerified[i] = await verifyCertificate(certNumbers[i], allDirections, fullName);
         }
       }
@@ -174,7 +181,7 @@ export default function Register() {
         setError(
           hasCerts
             ? "Не найдено ни одного действующего сертификата. Регистрация эксперта возможна только с действующим сертификатом. " +
-              `Новый сертификат можно получить на сайте Палаты: ${PALATA_URL}`
+              `Новый сертификат можно получить на сайте ПСЭ: ${PALATA_URL}`
             : "Для регистрации эксперта укажите хотя бы один действующий сертификат."
         );
         setLoading(false);
@@ -186,10 +193,28 @@ export default function Register() {
         .filter(({ num, result }) => num && result?.status !== "verified")
         .map(({ num }) =>
           `Сертификат ${num} не найден или срок его действия истёк. Он не был добавлен в профиль. ` +
-          `Новый сертификат можно получить на сайте Палаты: ${PALATA_URL}`
+          `Новый сертификат можно получить на сайте ПСЭ: ${PALATA_URL}`
         );
     }
 
+    if (role==="expert" && import.meta.env.VITE_PSE_LIVE==="1") {
+      const response=await fetch("/api/palata/enroll",{
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({email:email.trim(),password,full_name:fullName.trim(),phone:phone.trim(),
+          consent_personal_data:consentPersonal,consent_platform_rules:consentRules,consent_marketing:consentMarketing,
+          certs:verifiedCerts.map(c=>c.number),regions:regionIds,trip:tripReady,sro:centrsudOk?centrsudNum.trim():null})
+      });
+      const result=await response.json();
+      setLoading(false);
+      if (!response.ok||!result.success) {
+        setError(result.message||"Не удалось завершить регистрацию. Проверьте почту.");
+        return;
+      }
+      setRegisteredDirNames([...new Set(verifiedCerts.flatMap(c=>c.directionNames))]);
+      setCertWarnings(newCertWarnings);
+      setStep("success");
+      return;
+    }
     // ── Register via auth-service ──────────────────────────────────────────
     const registerResult = await authRegister({
       email:                  email.trim(),
@@ -222,6 +247,7 @@ export default function Register() {
     }
 
     const userId = registerResult.user_id;
+    accountCreated = true;
 
     // ── Write palata_users row (PostgreSQL) ────────────────────────────────
     {
@@ -277,7 +303,7 @@ export default function Register() {
           accepts_requests:                 true,
           palata_registry_verified:         palataOk,
           palata_registry_number:           palataOk ? palataNum.trim() || null : null,
-          centrsudexpert_verified:          centrsudOk,
+          centrsudexpert_verified:          import.meta.env.VITE_PALATA_PILOT === "1" ? false : centrsudOk,
           centrsudexpert_registry_number:   centrsudOk ? centrsudNum.trim() || null : null,
         }),
       });
@@ -290,6 +316,7 @@ export default function Register() {
       }
       console.log("[EXPERT-REGISTER] profile saved", { userId });
 
+      const unsaved: string[] = [];
       // directions → PostgreSQL via no-auth registration endpoint
       const dirIds   = mergeDirectionIds(verifiedCerts);
       const dirNames = dirIds.map(id => allDirections.find(d => d.id === id)?.name ?? id);
@@ -303,7 +330,7 @@ export default function Register() {
           body: JSON.stringify({ user_id: userId, direction_ids: dirIds }),
         });
         const dirBody = await dirRes.json().catch(() => null);
-        if (!dirRes.ok || !dirBody?.success) console.error("[EXPERT-REGISTER] directions save failed", { step: "save-directions", count: dirIds.length, error: dirBody?.error ?? dirRes.status });
+        if (!dirRes.ok || !dirBody?.success) { unsaved.push("направления экспертизы"); console.error("[EXPERT-REGISTER] directions save failed", { step: "save-directions", count: dirIds.length, error: dirBody?.error ?? dirRes.status }); }
         else console.log("[EXPERT-REGISTER] directions saved", { userId, count: dirIds.length });
       }
 
@@ -322,7 +349,7 @@ export default function Register() {
           body: JSON.stringify({ user_id: userId, certs: certsPayload }),
         });
         const certBody = await certRes.json().catch(() => null);
-        if (!certRes.ok || !certBody?.success) console.error("[EXPERT-REGISTER] certificates save failed", { step: "save-certificates", count: certsPayload.length, error: certBody?.error ?? certRes.status });
+        if (!certRes.ok || !certBody?.success) { unsaved.push("сертификаты"); console.error("[EXPERT-REGISTER] certificates save failed", { step: "save-certificates", count: certsPayload.length, error: certBody?.error ?? certRes.status }); }
         else console.log("[EXPERT-REGISTER] certificates saved", { userId, count: certsPayload.length });
       }
 
@@ -334,11 +361,16 @@ export default function Register() {
           body: JSON.stringify({ user_id: userId, region_ids: regionIds }),
         });
         const regBody = await regRes.json().catch(() => null);
-        if (!regRes.ok || !regBody?.success) console.error("[EXPERT-REGISTER] regions save failed", { step: "save-regions", count: regionIds.length, error: regBody?.error ?? regRes.status });
+        if (!regRes.ok || !regBody?.success) { unsaved.push("регионы работы"); console.error("[EXPERT-REGISTER] regions save failed", { step: "save-regions", count: regionIds.length, error: regBody?.error ?? regRes.status }); }
         else console.log("[EXPERT-REGISTER] regions saved", { userId, count: regionIds.length });
       }
 
-      runAllPendingMatching().catch(() => {});
+      if (unsaved.length) {
+        setError("Аккаунт создан, но не удалось сохранить следующие сведения — " + unsaved.join(", ") + ". Подтвердите почту и обратитесь в ПСЭ. Повторно регистрироваться не нужно.");
+        setLoading(false);
+        return;
+      }
+      if (import.meta.env.VITE_PALATA_PILOT !== "1") runAllPendingMatching().catch(() => {});
     }
 
     // ── Show success screen ────────────────────────────────────────────────
@@ -346,6 +378,12 @@ export default function Register() {
       setVerificationToken(registerResult.verification_token ?? null);
     }
     setStep("success");
+    } catch {
+      setLoading(false);
+      setError(accountCreated
+        ? "Аккаунт создан. Соединение прервалось при сохранении анкеты. Подтвердите почту и проверьте профиль после входа."
+        : "Не удалось получить ответ сервера. Проверьте почту перед повторной регистрацией.");
+    }
     setLoading(false);
   }
 
@@ -430,11 +468,11 @@ export default function Register() {
   if (step === "role") {
     return (
       <div className="min-h-[calc(100vh-72px)] bg-[#F4F4F4] flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-lg">
+        <div className="pse-roles w-full max-w-lg">
           <div className="text-center mb-8">
             <p className="text-[10px] font-bold uppercase tracking-widest text-[#666666] mb-3">Регистрация</p>
-            <h1 className="text-2xl font-bold text-[#111111] mb-2">Кто вы?</h1>
-            <p className="text-sm text-[#666666]">Выберите роль для создания аккаунта</p>
+            <h1 className="text-2xl font-bold text-[#111111] mb-2">Выберите роль</h1>
+            <p className="text-sm text-[#666666]">Как вы планируете пользоваться площадкой?</p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
@@ -447,7 +485,7 @@ export default function Register() {
               </div>
               <p className="text-sm font-bold text-[#111111] mb-1 group-hover:text-[#002B5C] transition-colors">Заказчик</p>
               <p className="text-xs text-[#666666] leading-relaxed">
-                Организация или физическое лицо, которому нужна судебная экспертиза
+                Хочу заказать экспертизу или рецензию на заключение и выбрать исполнителя
               </p>
             </button>
 
@@ -460,7 +498,7 @@ export default function Register() {
               </div>
               <p className="text-sm font-bold text-[#111111] mb-1 group-hover:text-[#002B5C] transition-colors">Эксперт</p>
               <p className="text-xs text-[#666666] leading-relaxed">
-                Аккредитованный судебный эксперт, принимающий заказы через платформу
+                Хочу получать и передавать заказы, находить коллег для совместной работы
               </p>
             </button>
           </div>
@@ -477,28 +515,17 @@ export default function Register() {
   // ── Registration form ──────────────────────────────────────────────────────
   return (
     <div className="min-h-[calc(100vh-72px)] bg-[#F4F4F4] px-4 py-10">
-      <div className="max-w-xl mx-auto">
-
-        <button
-          onClick={() => setStep("role")}
-          className="flex items-center gap-1.5 text-xs text-[#666666] hover:text-[#002B5C] transition-colors mb-6"
-        >
-          <ChevronLeft className="w-3.5 h-3.5" />
-          Назад к выбору роли
-        </button>
-
-        <div className="mb-6 flex items-center gap-2">
-          {role === "customer"
-            ? <Building2 className="w-5 h-5 text-[#002B5C]" />
-            : <GraduationCap className="w-5 h-5 text-[#002B5C]" />}
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#666666]">
-              {role === "customer" ? "Регистрация заказчика" : "Регистрация эксперта"}
-            </p>
-            <h1 className="text-xl font-bold text-[#111111] leading-snug">Создать аккаунт</h1>
-          </div>
-        </div>
-
+      <div className="pse-registration">
+        <aside>
+          <button type="button" className="pse-back" onClick={() => setStep("role")}><ChevronLeft size={16}/> Выбрать другую роль</button>
+          <h1>Регистрация <span>{role === "customer" ? "заказчика" : "эксперта"}</span></h1>
+          <p>{role === "customer" ? "Создайте аккаунт, чтобы разместить заявку и обсудить условия с экспертами." : "Для регистрации нужен действующий сертификат Палаты судебных экспертов."}</p>
+          <ol>
+            <li><i className="pse-icon ico-doc"/>Создайте аккаунт</li>
+            <li><i className="pse-icon ico-send"/>Подтвердите почту</li>
+            <li><i className="pse-icon ico-case"/>{role==="expert" ? "Заполните анкету эксперта" : "Опишите задачу"}</li>
+          </ol>
+        </aside>
         <form onSubmit={handleSubmit} className="space-y-4">
 
           <div className="bg-white rounded-2xl border border-[#D0D0D0] p-5">
@@ -510,18 +537,18 @@ export default function Register() {
                   required placeholder="Иванов Иван Иванович" className={inputClass()} />
                 {role === "expert" && (
                   <p className="text-xs text-slate-400 mt-1">
-                    Укажите полностью — ФИО используется для проверки сертификата Палаты.
+                    Напишите имя полностью, как в сертификате.
                   </p>
                 )}
               </div>
               <div>
-                <Label required>Email</Label>
+                <Label required>Электронная почта</Label>
                 <input type="email" value={email} onChange={e => setEmail(e.target.value)}
                   required placeholder="example@domain.ru" className={inputClass()} />
               </div>
               <div>
-                <Label>Телефон</Label>
-                <input type="tel" value={phone} onChange={e => setPhone(e.target.value)}
+                <Label required>Телефон</Label>
+                <input type="tel" required autoComplete="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)}
                   placeholder="+7 (999) 000-00-00" className={inputClass()} />
               </div>
               <div>
@@ -610,7 +637,7 @@ export default function Register() {
                   </div>
                 </label>
 
-                {/* Палата: checkbox + сертификаты внутри */}
+                {/* ПСЭ: checkbox + сертификаты внутри */}
                 <div className="space-y-3">
                   <label className="flex items-start gap-3 cursor-pointer">
                     <input type="checkbox" checked={palataOk} onChange={e => setPalataOk(e.target.checked)}
@@ -634,32 +661,35 @@ export default function Register() {
                     </div>
                   ) : (
                     <p className="ml-7 text-xs text-slate-400">
-                      Регистрация эксперта возможна только при наличии действующего сертификата Палаты.
+                      Регистрация эксперта возможна только при наличии действующего сертификата ПСЭ.
                     </p>
                   )}
                 </div>
 
                 {/* СРО ЦСЭ */}
+                {import.meta.env.VITE_PALATA_PILOT === "1" && <p className="text-sm text-slate-600">Площадка работает в тестовом режиме.</p>}
                 <div className="space-y-2">
                   <label className="flex items-start gap-3 cursor-pointer">
                     <input type="checkbox" checked={centrsudOk} onChange={e => setCentrsudOk(e.target.checked)}
                       className="mt-0.5 w-4 h-4 accent-[#002B5C]" />
-                    <p className="text-sm font-medium text-slate-800">Являюсь участником СРО «ЦСЭ»</p>
+                    <p className="text-sm font-medium text-slate-800">Я участник СРО «ЦСЭ»</p>
                   </label>
                   {centrsudOk && (
-                    <input type="text" value={centrsudNum} onChange={e => setCentrsudNum(e.target.value)}
-                      placeholder="Номер регистрации" className={inputClass("font-mono ml-7")} />
+                    <input type="text" required maxLength={80} value={centrsudNum} onChange={e => setCentrsudNum(e.target.value)}
+                      placeholder="Номер в реестре СРО «ЦСЭ»" className={inputClass("font-mono ml-7")} />
                   )}
                 </div>
               </div>
 
-              {/* Описание опыта */}
+              {import.meta.env.VITE_PALATA_PILOT === "1" ? <p>После подтверждения почты заполните анкету эксперта, чтобы получать заказы и участвовать в жизни сообщества.</p> : (
+
               <div className="bg-white rounded-2xl border border-[#D0D0D0] p-5">
                 <p className="text-[10px] font-bold uppercase tracking-widest text-[#666666] mb-3">Описание опыта</p>
                 <textarea value={bio} onChange={e => setBio(e.target.value)} rows={4}
                   placeholder="Опишите ваш опыт, специализации, достижения..."
                   className={inputClass("resize-none")} />
               </div>
+              )}
             </>
           )}
 
@@ -726,8 +756,9 @@ export default function Register() {
                   onClick={() => setOpenDoc("marketing")}
                   className="text-[#002B5C] underline underline-offset-2 hover:text-[#0F4C9A] inline"
                 >
-                  на получение рекламных рассылок, звонков и сообщений
+                  на получение рекламных писем по электронной почте
                 </button>
+                {" "}(необязательно)
               </span>
             </label>
           </div>

@@ -1,0 +1,10 @@
+{
+  "name": "Площадка судебных экспертов",
+  "short_name": "ПСЭ",
+  "start_url": "/pilot",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#104d97",
+  "icons": [{"src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any"}]
+}

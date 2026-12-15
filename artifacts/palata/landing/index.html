@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title><!--client-->Заказать экспертизу или рецензию — ПСЭ<!--/client--><!--expert-->Профессиональное сообщество | Палата судебных экспертов<!--/expert--></title>
+<link rel="icon" href="assets/logo.jpg">
+<link rel="stylesheet" href="home.css">
+</head>
+<body id="top" data-page="{{page}}">
+<header>
+  <div class="frame bar">
+    <a class="brand" href="#top"><img src="assets/logo-relief.webp" width="158" height="71" alt="Палата судебных экспертов"></a>
+    <div class="audiences" role="navigation" aria-label="Выбор страницы">
+      <a href="index.html" {{client}}>Заказчикам</a>
+      <a href="experts.html" {{expert}}>Экспертам</a>
+    </div>
+    <nav id="nav" aria-label="Основные разделы">
+      <!--client--><a href="#options">Как заказать</a>
+      <a href="#areas">Виды экспертиз</a>
+      <a href="#project">Организациям</a><!--/client-->
+      <!--expert--><a href="#options">Возможности</a>
+      <a href="#colleagues">Каталог коллег</a>
+      <a href="#about">Сообщество</a><!--/expert-->
+      <a href="#faq">Вопросы</a>
+    </nav>
+    <div class="auth"><a class="sign" href="https://platformaekspertov.ru/login" target="_blank" rel="noopener"><i data-i="LogIn"></i>Войти</a>
+    <button class="btn small" data-open="<!--client-->customerJoin<!--/client--><!--expert-->expert<!--/expert-->">Регистрация</button>
+    <button class="icon toggle" aria-label="Меню" aria-expanded="false" aria-controls="nav"><i data-i="Menu"></i></button></div>
+  </div>
+</header>
+<main>
+<section class="hero">
+ <div class="frame heroIn">
+  <div class="heroText">
+   <div class="mode"><span></span>Площадка работает в тестовом режиме</div>
+   <!--client-->
+   <h1>Закажите экспертизу<br> или рецензию</h1>
+   <p>Опишите задачу и&nbsp;сравните отклики сертифицированных экспертов из&nbsp;сообщества ПСЭ. Вы сами выбираете исполнителя по&nbsp;опыту, цене и&nbsp;срокам.</p>
+   <div class="row heroActions"><a class="btn" href="https://platformaekspertov.ru/customer/new-request" target="_blank" rel="noopener">Заказать экспертизу <i data-i="ArrowRight"></i></a><a class="btn alt" href="https://platformaekspertov.ru/customer/new-request?kind=review" target="_blank" rel="noopener">Заказать рецензию</a></div>
+   <!--/client-->
+   <!--expert-->
+   <h1>Профессиональное<br> сообщество<br> судебных экспертов</h1>
+   <p>Палата судебных экспертов объединяет специалистов разных направлений. Откликайтесь на&nbsp;заявки, передавайте заказы коллегам, находите соисполнителей и&nbsp;делитесь опытом.</p>
+   <div class="row heroActions"><button class="btn" data-open="expert">Присоединиться к сообществу <i data-i="ArrowRight"></i></button><a class="more" href="#options">Как это работает <i data-i="ArrowDown"></i></a></div>
+   <!--/expert-->
+  </div>
+  <aside class="caseDemo" aria-label="Пример заказа и подбора эксперта">
+   <div class="caseOrder">
+    <div class="caseIntro">Пример заказа</div>
+    <!--expert-->
+    <h2>Обследование<br>11&nbsp;жилых домов</h2>
+    <div class="caseFacts">Оценка технического состояния зданий</div>
+    <span class="caseObject"><i data-i="Building2"></i></span>
+    <!--/expert-->
+    <!--client-->
+    <h2>Причина отказа<br>двигателя</h2>
+    <div class="caseFacts">Автотехническая экспертиза</div>
+    <span class="caseObject"><i data-i="Car"></i></span>
+    <!--/client-->
+   </div>
+   <svg aria-hidden="true" class="casePath" viewBox="0 0 100 100" fill="none">
+    <path d="M12 4 V45 Q12 81 49 81 H90" stroke="currentColor" stroke-width="2.4" stroke-dasharray="4 7" stroke-linecap="round"/>
+    <path d="M77 70 L89 81 77 92" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+   </svg>
+   <div class="caseExpert">
+    <div class="caseWho"><i data-i="BadgeCheck"></i><strong>Эксперт №&nbsp;<!--expert-->024<!--/expert--><!--client-->108<!--/client--></strong><span class="caseRating" aria-label="Рейтинг"><i data-i="Star"></i><!--expert-->4,9<!--/expert--><!--client-->5,0<!--/client--></span></div>
+    <!--expert--><h2>Строительно-техническая экспертиза</h2>
+    <div class="caseFacts"><span>Стаж 14 лет</span><span>Готов к выездам</span></div>
+    <button type="button" class="caseInvite" data-open="invitation" aria-haspopup="dialog"><i data-i="Send"></i>Предложить работу</button>
+    <!--/expert-->
+    <!--client--><h2>Отклик на заявку</h2>
+    <p class="reply">Осмотрю автомобиль и изучу документы о ремонте. Понадобятся заказ-наряд и акт выполненных работ.</p>
+    <a class="caseInvite" href="#options">Как выбрать эксперта <i data-i="ArrowDown"></i></a><!--/client-->
+   </div>
+  </aside>
+ </div>
+</section>
+<section class="frame pad" id="options">
+ <!--expert-->
+ <div class="row heading"><h2>Как работать с коллегами и заказчиками</h2></div>
+ <div class="tasks" id="tasks"></div>
+ <div class="start">
+  <div><h3>Для участия нужен действующий сертификат Палаты судебных экспертов</h3><p>Зарегистрируйтесь, подтвердите почту и заполните анкету эксперта.</p></div>
+  <button class="btn" data-open="expert">Регистрация эксперта <i data-i="ArrowRight"></i></button>
+ </div>
+ <!--/expert-->
+ <!--client-->
+ <div class="row heading"><h2>Как заказать экспертизу или рецензию</h2></div>
+ <ol class="steps">
+  <li><i data-i="FileText"></i><h3>Опишите задачу</h3><p>Укажите, что нужно исследовать, в&nbsp;каком регионе и&nbsp;к&nbsp;какому сроку. Если заключение уже есть и&nbsp;его нужно проверить, закажите рецензию.</p></li>
+  <li><i data-i="MessagesSquare"></i><h3>Сравните отклики</h3><p>Посмотрите, кто уже работал с&nbsp;похожими задачами. Уточните, что входит в&nbsp;стоимость и&nbsp;когда эксперт подготовит заключение.</p></li>
+  <li><i data-i="BadgeCheck"></i><h3>Выберите эксперта</h3><p>Обсудите детали в&nbsp;чате. Когда вы и&nbsp;эксперт подтвердите сотрудничество, вам откроются контакты друг друга.</p></li>
+ </ol>
+ <!--/client-->
+</section>
+<!--client-->
+<section id="areas">
+ <div class="frame pad">
+  <div class="row heading"><h2>Виды экспертиз</h2>
+   <div class="search" role="search"><i data-i="Search"></i><input id="search" type="search" autocomplete="off" aria-label="Найти вид экспертизы" placeholder="Например, здание или ДТП"><button type="button" class="icon" id="clear" hidden aria-label="Очистить поиск"><i data-i="X"></i></button></div>
+  </div>
+  <div class="areaList" id="areaList"></div>
+  <p id="matches" role="status"></p>
+  <button id="allAreas" class="more"></button>
+ </div>
+</section>
+<section class="community" id="project">
+ <div class="frame pad together">
+  <div><h2>Нужна команда экспертов?</h2><p>Если проект затрагивает несколько специальностей или объектов, передайте задачу координатору ПСЭ.</p>
+  <a class="btn" href="https://platformaekspertov.ru/customer/new-request?kind=corporate" target="_blank" rel="noopener">Обсудить проект <i data-i="ArrowRight"></i></a></div>
+  <ul><li><i data-i="Building2"></i>Организовать обследование 11 жилых домов</li>
+   <li><i data-i="UsersRound"></i>Привлечь экспертов разных специальностей для комплексного исследования</li>
+   <li><i data-i="ListChecks"></i>Согласовать единый график работ и выездов</li></ul>
+ </div>
+</section>
+<!--/client-->
+<!--expert-->
+<section class="membership" id="sro">
+ <div class="frame">
+  <div><h2>Статус участника СРО&nbsp;«ЦСЭ»</h2>
+   <p>Вы состоите в&nbsp;Ассоциации судебных экспертов «Центр судебной экспертизы»? Укажите свой номер в&nbsp;реестре при регистрации или в&nbsp;личном кабинете.</p></div>
+  <div class="benefits">
+   <div><i data-i="BadgeCheck"></i><div><h3>Отметка в&nbsp;вашей карточке</h3><p>После проверки номера коллеги увидят в&nbsp;каталоге отметку «Участник СРО&nbsp;„ЦСЭ“» рядом с&nbsp;вашей специализацией и&nbsp;стажем.</p></div></div>
+   <div><i data-i="BriefcaseBusiness"></i><div><h3>Поиск коллег по&nbsp;статусу</h3><p>Чтобы найти соисполнителя или рецензента среди участников ассоциации, включите в&nbsp;каталоге фильтр «Участник СРО&nbsp;„ЦСЭ“».</p></div></div>
+  </div>
+ </div>
+</section>
+<section class="frame pad scenario" id="colleagues">
+ <div class="scenarioText">
+  <h2>Как найти коллегу для совместной работы</h2>
+  <p>В каталоге можно сравнить специализацию, регион, стаж и&nbsp;рейтинг экспертов. Выберите коллегу и&nbsp;предложите ему работу прямо на&nbsp;площадке.</p>
+  <div class="note"><i data-i="MessagesSquare"></i><div><h3>Обсудите задачу в чате</h3><p>Уточните объём работы, стоимость и сроки. Имена и контакты откроются, когда обе стороны подтвердят сотрудничество.</p></div></div>
+  <button class="more" data-open="expert">Как присоединиться <i data-i="ArrowRight"></i></button>
+ </div>
+ <div class="sample">
+  <div class="sampleNav"><span>Пример карточки в каталоге</span><div class="row"><button class="icon" id="back" aria-label="Предыдущий пример"><i data-i="ArrowLeft"></i></button><button class="icon" id="next" aria-label="Следующий пример"><i data-i="ArrowRight"></i></button></div></div>
+  <article id="person" aria-live="polite"></article>
+ </div>
+</section>
+<section class="community" id="about">
+ <div class="frame pad together">
+  <div><h2>Как участвовать в&nbsp;жизни сообщества</h2><p>Отметьте в&nbsp;анкете, чем вы готовы поделиться с&nbsp;коллегами. Предложите тему выступления, статьи или курса, чтобы организаторы могли пригласить вас в&nbsp;подходящий проект.</p></div>
+  <ul><li><i data-i="Presentation"></i>Вести семинары и вебинары</li>
+  <li><i data-i="Video"></i>Записать учебный курс</li>
+  <li><i data-i="PenLine"></i>Писать статьи и разбирать практику</li>
+  <li><i data-i="LibraryBig"></i>Передавать свои экспертизы в библиотеку экспертиз</li></ul>
+ </div>
+</section>
+<!--/expert-->
+<section class="frame pad faq" id="faq">
+ <h2>Частые вопросы</h2>
+ <div>
+  <!--expert-->
+  <details><summary>Как зарегистрироваться экспертом?</summary><p>Укажите ФИО как в реестре, номер действующего сертификата Палаты судебных экспертов, телефон, электронную почту и регионы работы. После подтверждения почты заполните анкету эксперта.</p></details>
+  <details><summary>Можно ли зарегистрироваться, если я пока не участвую в СРО «ЦСЭ»?</summary><p>Да. В тестовом режиме для регистрации экспертом достаточно действующего сертификата Палаты судебных экспертов. Если вступите в ассоциацию позже, добавьте номер в реестре в разделе «Мой профиль».</p></details>
+  <details><summary>Откуда поступают заказы?</summary><p>Заявки размещают частные лица и организации. ПСЭ передаёт поступившие к ней обращения, а коллеги предлагают работу друг другу. Подходящие предложения зависят от специальности, региона и условий работы. Регистрация не гарантирует заказов.</p></details>
+  <details><summary>Как я узнаю о новом предложении?</summary><p>Сообщение появится в личном кабинете. Чтобы узнать о нём, даже когда площадка закрыта, включите письма о личных предложениях и подходящих заказах. Темы писем можно изменить в настройках.</p></details>
+  <!--/expert-->
+  <!--client-->
+  <details><summary>Чем рецензия отличается от экспертизы?</summary><p>Если нужно провести исследование и ответить на вопросы, выберите экспертизу. Если заключение уже есть и вы хотите проверить методы, расчёты и обоснованность выводов, выберите рецензию.</p></details>
+  <details><summary>Как узнать стоимость и сроки?</summary><p>Опишите задачу и укажите желаемый срок. Эксперты предложат условия в откликах. До выбора исполнителя уточните в чате, что входит в стоимость и когда будет готов результат.</p></details>
+  <details><summary>Как выбрать вид экспертизы?</summary><p>Введите в поиске то, что хотите проверить, например «здание» или «ДТП». Если подходящего направления нет, выберите «Другие экспертизы» и опишите ситуацию своими словами.</p><a class="more" href="#areas">Перейти к поиску <i data-i="ArrowUp"></i></a></details>
+  <details><summary>Нужен ли заказчику сертификат?</summary><p>Нет. Частное лицо или представитель организации может создать аккаунт заказчика и разместить заявку без сертификата ПСЭ и участия в СРО «ЦСЭ».</p></details>
+  <!--/client-->
+  <details><summary>Кто увидит мои контакты?</summary><p>Контакты станут доступны второй стороне, когда вы оба подтвердите сотрудничество. До этого общайтесь в чате по заказу. Не указывайте контакты и персональные данные сторон в описании задачи.</p></details>
+ </div>
+</section>
+</main>
+<footer><div class="frame row"><a class="brand" href="#top"><img src="assets/logo-relief.webp" width="142" height="64" alt="Палата судебных экспертов"></a>
+<div class="docs">
+ <a href="https://platformaekspertov.ru/documents/platform-rules.pdf" target="_blank" rel="noopener">Правила площадки</a>
+ <a href="https://platformaekspertov.ru/documents/privacy-policy.pdf" target="_blank" rel="noopener">Политика конфиденциальности</a>
+ <a href="https://platformaekspertov.ru/documents/personal-data-consent.pdf" target="_blank" rel="noopener">Согласие на обработку персональных данных</a>
+ <a href="https://platformaekspertov.ru/documents/marketing-consent.pdf" target="_blank" rel="noopener">Согласие на получение рекламных писем</a>
+ <button type="button" id="pse-cookie-settings" aria-controls="pse-cookies">Настройки cookies</button>
+</div>
+<a class="more" href="#top">Наверх <i data-i="ArrowUp"></i></a></div></footer>
+<dialog aria-labelledby="dialogTitle"><div class="dialogContent">
+ <button class="icon close" aria-label="Закрыть"><i data-i="X"></i></button><div id="modal"></div>
+</div></dialog>
+<aside id="pse-cookies" aria-label="Настройки cookies" hidden>
+ <div><strong>Настройки cookies</strong>
+ <p>Необходимые cookies помогают сайту работать. С вашего разрешения Яндекс Метрика покажет нам посещаемость публичных страниц. Изменить выбор можно внизу страницы. <a href="/documents/privacy-policy.pdf" target="_blank" rel="noopener">Подробнее</a></p>
+ <p role="status" id="pse-cookie-status"></p></div>
+ <div class="pse-choices"><button type="button" id="pse-essential">Только необходимые</button><button type="button" id="pse-allow">Разрешить аналитику</button><button type="button" id="pse-cookie-close" hidden>Закрыть</button></div>
+</aside>
+<script src="home.js"></script>
+</body>
+</html>

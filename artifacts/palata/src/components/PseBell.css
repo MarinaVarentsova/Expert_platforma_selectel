@@ -1,0 +1,68 @@
+.pse-bell {
+  position: relative;
+  color: #10365f;
+  font-size: 14px;
+}
+.pse-bell > button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.pse-bell > button:hover,
+.pse-bell > button[aria-expanded="true"] {
+  background: #edf4ff;
+}
+.pse-bell span {
+  position: absolute;
+  top: -1px;
+  right: -3px;
+  min-width: 18px;
+  padding: 0 4px;
+  line-height: 18px;
+  border-radius: 99px;
+  background: #c82635;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+}
+.pse-bell > div {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  width: min(350px, calc(100vw - 32px));
+  max-height: 72vh;
+  overflow: auto;
+  padding: 14px 16px 4px;
+  background: white;
+  border-radius: 14px;
+  border: 1px solid #d4dfed;
+  box-shadow: 0 12px 36px #132e561c;
+}
+.pse-bell a,
+.pse-bell p {
+  display: block;
+  padding: 11px 0;
+  border-top: 1px solid #e3ebf5;
+  overflow-wrap: anywhere;
+}
+.pse-bell a:hover {
+  text-decoration: underline;
+}
+.pse-bell b {
+  color: #1667c5;
+}
+.pse-bell strong:first-child {
+  display: block;
+  margin-bottom: 7px;
+}
+@media (max-width: 1023px) {
+  .pse-bell > div {
+    position: fixed;
+    top: 78px;
+    right: 16px;
+  }
+}

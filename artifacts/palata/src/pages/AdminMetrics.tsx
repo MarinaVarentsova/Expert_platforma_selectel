@@ -632,7 +632,7 @@ function MetricsBody({ m }: { m: Metrics }) {
 
           <div className="h-px bg-[#D0D0D0] mx-1" />
 
-          <RefCard label="Реестр Палаты СЭ" accent="#059669">
+          <RefCard label="Реестр ПСЭ" accent="#059669">
             <div className="flex items-end justify-between">
               <div>
                 <p className="text-2xl font-bold text-[#002B5C] tabular-nums">{m.palataVerified}</p>

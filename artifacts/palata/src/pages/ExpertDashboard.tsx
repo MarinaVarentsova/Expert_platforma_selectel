@@ -130,6 +130,7 @@ export default function ExpertDashboard() {
   const search = useSearch();
   const initialTab = (() => {
     const p = new URLSearchParams(search).get("tab");
+    if (p === "market" && import.meta.env.VITE_PALATA_PILOT === "1") return "requests";
     if (p === "actions" || p === "profile" || p === "market") return p;
     return "requests";
   })();
@@ -452,7 +453,8 @@ export default function ExpertDashboard() {
         </button>
       </div>
 
-      {/* Tabs */}
+      {import.meta.env.VITE_PALATA_PILOT === "1" && <a className="inline-flex mb-4 px-4 py-3 rounded-lg bg-[#0F4C9A] text-white text-sm font-semibold" href="/pilot">Заказы, каталог коллег и переписка →</a>}
+        {/* Tabs */}
       <div className="flex gap-1 mb-6 border-b border-slate-200 overflow-x-auto -mx-4 sm:-mx-6 px-4 sm:px-6 scrollbar-none">
         <TabButton active={tab === "requests"} onClick={() => setTab("requests")}>
           <ClipboardList className="w-3.5 h-3.5" />
@@ -477,7 +479,7 @@ export default function ExpertDashboard() {
           )}
         </TabButton>
         <button
-          onClick={() => setTab("market")}
+          onClick={() => { if (import.meta.env.VITE_PALATA_PILOT === "1") window.location.href="/pilot"; else setTab("market"); }}
           className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold transition-all rounded-full border-b-2 -mb-px
             ${tab === "market"
               ? "bg-[#CC2222] text-white border-transparent shadow-sm"
@@ -1337,7 +1339,7 @@ function ProfileView({
       .filter(({ num, result }) => num.length > 0 && result?.status !== "verified")
       .map(({ num }) =>
         `Сертификат ${num} не найден или срок его действия истёк. Добавить можно только действующий сертификат. ` +
-        `Новый сертификат можно получить на сайте Палаты: ${PALATA_URL}`
+        `Новый сертификат можно получить на сайте ПСЭ: ${PALATA_URL}`
       );
     setCertWarnMsgs(warnMsgs);
 
@@ -1531,7 +1533,7 @@ function ProfileView({
             </div>
           </label>
 
-          {/* Палата: checkbox + сертификаты */}
+          {/* ПСЭ: checkbox + сертификаты */}
           <div className="space-y-3">
             <label className="flex items-start gap-3 cursor-pointer">
               <input type="checkbox" checked={palataOk} onChange={e => setPalataOk(e.target.checked)}
@@ -1556,7 +1558,7 @@ function ProfileView({
               </div>
             ) : (
               <p className="ml-7 text-xs text-slate-400">
-                Принятие заказов возможно только при наличии действующего сертификата Палаты.
+                Принятие заказов возможно только при наличии действующего сертификата ПСЭ.
               </p>
             )}
           </div>

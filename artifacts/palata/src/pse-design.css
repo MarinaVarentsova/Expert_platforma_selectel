@@ -1,0 +1,152 @@
+@font-face{font-family:PseInter;src:url(./pse/inter-cyrillic.woff2);font-weight:100 900;font-display:swap;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:PseInter;src:url(./pse/inter-latin.woff2);font-weight:100 900;font-display:swap;unicode-range:U+0000-03FF,U+2000-2115,U+2117-2FFF}
+.pse-shell{
+ --ink:#102949;--blue:#1054b8;--muted:#4a607c;--line:#d6e1ed;--ice:#f1f6fc;
+ font-family:PseInter,Arial,sans-serif;color:var(--ink);background:linear-gradient(155deg,#f8fbff, #edf4fd 60%, #f6f9fd) fixed;
+ --lift:0 8px 28px rgba(17,59,109,.045);
+}
+.pse-shell>nav{border-color:var(--line);box-shadow:none}
+.pse-shell>nav>div{max-width:1232px}
+.pse-brand{display:block;flex:none;margin-right:clamp(4px,3vw,48px)}
+.pse-brand img{width:138px;object-fit:contain;height:62px}
+.pse-shell>nav :is(button,a span){color:var(--ink);font-weight:600}
+.pse-shell>nav a[href="/register"] span,.pse-shell .btn-primary{background:var(--blue);color:white;border-radius:12px}
+.pse-shell>nav a[href="/login"] span{border:0;color:var(--blue)}
+.pse-shell>nav a[href="/register"] span,.pse-shell>nav a[href="/login"] span{padding:11px 19px}
+.pse-shell>nav button:hover,.pse-shell>nav a:hover span:not(.text-white){color:var(--blue)}
+.pse-shell :is(button,a,input,summary,select,textarea):focus-visible{outline:3px solid #92bcff;outline-offset:2px}
+.pse-shell :is(input,textarea,select){accent-color:var(--blue)}
+.pse-shell :is(h1,h2,h3){color:var(--ink);letter-spacing:-.035em}
+.pse-shell h1,.pse-shell .pilot h1{font-size:clamp(28px,3.45vw,42px);letter-spacing:-.046em;line-height:1.13;font-weight:700}
+.pse-icon,.pse-roles .group>div,.pse-shell .ep-form>section>h2:before,.pse-shell .ep-heading:before{
+ content:"";display:inline-block;flex:none;width:42px;height:42px;background:transparent url(./pse/work-icons.webp) no-repeat 0 0/200% 200%;vertical-align:middle;border:none;border-radius:0
+}
+.pse-icon.ico-send{background-position:100% 0}
+.pse-icon.ico-team{background-position:0 100%}
+.pse-icon.ico-review,.pse-roles .group:first-child>div{background-position:100% 100%}
+.pse-icon.ico-building,.pse-icon.ico-doc,.pse-shell .ep-form>section>h2:before,.pse-shell .ep-heading:before{background-image:url(./pse/community-icons.webp);background-size:400% 400%;background-position:100% 33.3333%}
+.pse-icon.ico-doc,.pse-shell .ep-heading:before{background-position:33.3333% 100%}
+.pse-shell>[class*="min-h-"]{background:transparent}
+.pse-registration{display:grid;grid-template-columns: .78fr 1.22fr;gap:clamp(30px,6vw,94px);max-width:1100px;margin:14px auto 70px;align-items:start}
+.pse-registration aside{position:sticky;top:114px}
+.pse-registration .pse-back{display:flex;align-items:center;gap:4px;font-size:14px;color:var(--blue);font-weight:550;margin-bottom:32px}
+.pse-registration aside h1{font-size:clamp(38px,4vw,56px);line-height:1.04}
+.pse-registration h1 span{color:var(--blue);display:block}
+.pse-registration aside p{margin:20px 0;color:var(--muted);font-size:17px;line-height:1.56;max-width:355px}
+.pse-registration aside ol{margin-top:36px}
+.pse-registration li{font-weight:600;display:flex;gap:16px;align-items:center;margin:19px 0}
+.pse-registration form>div.bg-white,.pse-login .bg-white.rounded-2xl,.pse-roles button.group,.pse-archive .bg-white.border,.pse-shell .pilot section{
+ background:white;border:1px solid var(--line);border-radius:21px;box-shadow:var(--lift);padding:clamp(19px,2.6vw,33px)
+}
+.pse-registration form>div.bg-white>p:first-child,.pse-roles .group>p:first-of-type{font-size:21px;line-height:1.24;color:var(--ink);text-transform:none;letter-spacing:-.03em;font-weight:650;margin-bottom:20px}
+.pse-shell :is(.pse-registration,.pse-roles,.pse-login,.pse-archive) :is(.text-slate-400,[class*="text-[#666666]"]){color:var(--muted)}
+.pse-registration form label,.pse-login form label{color:var(--ink);font-size:14px}
+.pse-shell :is(.pse-registration,.pse-login,.pse-archive) input:not([type="checkbox"],[type="radio"]),.pse-shell .pilot :is(select,textarea,input:not([type="checkbox"],[type="radio"])){
+ border:1px solid #c9d8ea;border-radius:11px;background:white;color:var(--ink);padding:12px 15px;min-height:46px;font-size:15px;min-width:0;max-width:100%;box-shadow:none
+}
+.pse-shell :is(.pse-registration,.pse-login) input[type=password],.pse-shell :is(.pse-registration,.pse-login) .relative input{padding-right:44px}
+.pse-shell input::placeholder,.pse-shell textarea::placeholder{color:#687e99}
+.pse-registration .space-y-3>div+div{margin-top:17px}
+.pse-shell .btn-primary{min-height:48px;font-weight:600}
+.pse-login{max-width:450px}
+.pse-login h1{font-size:clamp(25px,4vw,32px);text-align:center}
+.pse-login .pse-icon,.pse-gate .pse-icon{width:70px;height:70px;margin-bottom:20px}
+.pse-roles{max-width:780px}
+.pse-roles button.group svg,.pse-shell .ep-heading>svg{display:none}
+.pse-roles button.group:hover,.pse-shell .pilot .pc-actions button:hover{background:#f9fcff;border-color:#76abf7;box-shadow:0 10px 22px #1054b810}
+.pse-roles button.group>div{width:60px;height:60px}
+.pse-roles .group>p:last-child,.pse-roles>p{font-size:15px}
+.pse-shell .pilot,.pse-shell .pse-archive{max-width:1150px;color:var(--ink);padding-top:40px}
+.pse-shell .pse-gate{max-width:640px;margin:clamp(12px,6vw,100px) auto;text-align:center}
+.pse-shell .pse-gate section{padding:clamp(26px,4vw,50px)}
+.pse-shell .pse-gate p{font-size:16px;line-height:1.6;margin:18px auto 25px;max-width:440px}
+.pse-shell .pse-gate a{display:inline-block;border-radius:12px;padding:12px 20px;color:var(--blue);font-weight:600;text-decoration:none;margin:4px}
+.pse-shell .pse-gate a:last-child{background:var(--blue);color:white}
+.pse-shell .pilot h2{font-size:clamp(20px,2.1vw,24px)}
+.pse-shell .pilot p{color:var(--muted)}
+.pse-dash-title{margin:2px 0 26px}
+.pse-mode{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:10px}
+.pse-mode:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#337aea;box-shadow:0 0 0 4px #e1edff;margin-left:4px}
+.pse-shell .pilot button{border-radius:11px;color:var(--blue);border-color:#c6d9f2}
+.pse-shell .pilot button.primary,.pse-shell .pse-archive button[class*="bg-[#CC2222]"]{background:var(--blue);border-color:var(--blue);color:white}
+.pse-shell .pilot button.primary:hover,.pse-shell .btn-primary:hover{background:#0c438f}
+.pse-shell .pilot>.pc-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
+.pse-shell .pilot[data-role=expert]>.pc-actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+.pse-shell .pilot>.pc-actions button{margin:0;background:white;border:1px solid var(--line);border-radius:17px;padding:19px 16px;box-shadow:var(--lift);gap:13px;font-weight:650;justify-content:flex-start;text-align:left;color:var(--ink);font-size:clamp(15px,1.33vw,18px);letter-spacing:-.025em;transition:border-color .16s}
+.pse-shell .pilot>.pc-actions button:after{content:"↗";color:var(--blue);margin-left:auto;font-weight:500}
+.pse-shell .pilot>.pc-actions button.primary{background:#fafdff;border-color:#86b6fa}
+.pse-shell .pilot>.pc-tabs{border-color:#c5d7ec;gap:6px 12px;margin-bottom:24px}
+.pse-shell .pilot>.pc-tabs:empty{display:none}
+.pse-shell .pilot>.pc-tabs :is(a,button){display:inline-flex;align-items:center;gap:7px;padding:13px 8px;border-radius:0;background:transparent;font-size:15px;font-weight:600;text-decoration:none;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+.pse-shell .pilot>.pc-tabs :is([aria-pressed=true],button:hover,a:hover){color:var(--blue);border-color:var(--blue)}
+.pse-shell .pilot .pc-filter{position:relative;margin:16px 0}
+.pse-shell .pc-filter>svg:first-child{position:absolute;left:15px;color:#6481a5}
+.pse-shell .pilot .pc-filter input.pc-grow{padding-left:44px}
+.pse-shell .pilot .pse-job>.pc-row:first-child b,.pse-shell .pilot .pc-tag{border-radius:20px;padding:5px 12px;background:#edf5ff;color:#1054b8;font-size:13px;font-weight:600}
+.pse-shell .pilot .pse-job>.pc-row:first-child{margin-bottom:12px}
+.pse-shell .pilot :is(.pse-compose,.pse-job)>h2,.pse-shell .ep-form>section>h2{display:flex;align-items:center;gap:12px}
+.pse-shell .pilot .pse-job h2+p{font-size:17px;color:var(--ink)}
+.pse-shell .pilot .pse-job p+p{font-size:14px;margin:6px 0}
+.pse-shell .pilot .pse-compose{max-width:915px;margin:12px auto 32px}
+.pse-shell .pilot .pse-compose form>label,.pse-shell .pilot .pse-compose form>h3{margin-top:23px}
+.pse-shell .pilot .pse-compose form>h3{padding-top:20px;border-top:1px solid var(--line);font-size:19px}
+.pse-shell .pilot .pse-compose textarea{min-height:132px}
+.pse-shell .ep-form{max-width:970px}
+.pse-shell .ep-form>section:nth-of-type(2) .ep-heading:before{background-position:100% 100%}
+.pse-shell .ep-form>section:nth-of-type(3)>h2:before{background-position:100% 100%}
+.pse-shell .ep-form>section:nth-of-type(4)>h2:before{background-position:66.667% 0}
+.pse-shell .ep-form>section:nth-of-type(5)>h2:before{background-position:100% 0}
+.pse-shell .ep-form>section:nth-of-type(6)>h2:before{background-position:100% 66.667%}
+.pse-shell .ep-form>section:nth-of-type(7)>h2:before{background-position:0 33.333%}
+@media(max-width:940px){
+ .pse-shell .pilot[data-role=expert]>.pc-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pse-shell .pilot>.pc-actions button{padding:15px 12px;gap:9px}
+ .pse-shell .pilot>.pc-actions button:after{display:none}
+ .pse-registration{gap:25px}
+}
+@media(max-width:760px){
+ .pse-registration{display:block;max-width:560px;margin-top:0}
+ .pse-registration aside{position:static}
+ .pse-registration aside ol{display:none}
+ .pse-registration .pse-back{margin-bottom:20px}
+ .pse-registration aside p{font-size:15px;max-width:none}
+ .pse-registration aside h1{font-size:34px}
+ .pse-shell>[class*="min-h-"]{padding-top:24px}
+ .pse-brand img{width:116px}
+ .pse-shell .pilot{padding:22px 14px 46px}
+ .pse-shell .pilot section{padding:18px 15px;border-radius:16px}
+ .pse-shell .pilot>.pc-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border:none;margin:18px 0}
+ .pse-shell .pilot>.pc-tabs :is(a,button){font-size:13px;border:1px solid var(--line);border-radius:10px;background:white;padding:9px 7px;justify-content:center;text-align:center;gap:5px;margin:0}
+ .pse-shell .pilot>.pc-tabs [aria-pressed=true]{background:var(--blue);color:white}
+ .pse-shell .pilot>.pc-tabs svg{flex:none}
+ .pse-shell .pilot>.pc-actions,.pse-shell .pilot[data-role=expert]>.pc-actions{grid-template-columns:1fr;gap:8px;margin:17px 0}
+ .pse-shell .pilot>.pc-actions button{padding:9px 14px;gap:14px;border-radius:13px}
+ .pse-shell .pilot>.pc-actions button:after{display:block}
+ .pse-icon,.pse-shell .ep-form>section>h2:before,.pse-shell .ep-heading:before{width:34px;height:34px}
+ .pse-dash-title{position:relative;margin:4px 0 15px;display:block!important}
+ .pse-shell .pilot .pse-dash-title button{position:absolute;right:0;top:-7px;font-size:0;border:0;gap:0;padding:9px;background:transparent}
+ .pse-mode{font-size:12px}
+ .pse-shell .pilot .pc-filter{display:grid;grid-template-columns:1fr;gap:8px}
+ .pse-shell .pc-filter>svg:first-child{top:14px}
+ .pse-shell .pilot .pc-filter>select{width:100%}
+ .pse-shell :is(.pse-registration,.pse-login,.pse-archive,.pilot) :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+ .pse-shell .ep-heading{flex-wrap:nowrap}
+ .pse-shell .pilot .pc-grid{grid-template-columns:minmax(0,1fr)}
+}
+
+.pse-shell>nav a span.text-white{color:white}
+.pse-shell .pse-archive .pse-back{color:var(--blue);display:inline-flex;margin-bottom:18px;font-size:14px;font-weight:600}
+.pse-archive .pse-dash-title p{margin:10px 0;color:var(--muted);font-weight:550}
+.pse-history-nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:18px}
+.pse-history-nav>button{padding:12px 6px;font-size:15px}
+.pse-history-nav>a{margin-left:auto}
+.pse-history-nav>a>button{font-size:14px;border-radius:12px;padding:12px 17px}
+.pse-customer-profile{max-width:none}
+.pse-customer-profile .text-xs{font-size:14px;line-height:1.45}
+.pse-shell .pse-archive .pse-customer-profile .bg-white.border{padding:21px}
+@media(max-width:760px){
+ .pse-history-nav{gap:4px 10px}
+ .pse-history-nav>button{font-size:13px}
+ .pse-history-nav>a{margin:0}
+ .pse-history-nav>a>button{padding:10px 12px;font-size:13px}
+}

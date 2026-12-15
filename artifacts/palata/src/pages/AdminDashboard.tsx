@@ -137,6 +137,7 @@ export default function AdminDashboard() {
       <div className="px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-screen-2xl mx-auto">
 
         {/* ── Tabs ─────────────────────────────────────────────── */}
+        {import.meta.env.VITE_PALATA_PILOT === "1" && <a className="inline-flex mb-4 px-4 py-3 rounded-lg bg-[#0F4C9A] text-white text-sm font-semibold" href="/pilot">Обращения ПСЭ и участники →</a>}
         <div className="flex gap-1 mb-6 bg-slate-100 rounded-xl p-1 w-fit">
           <button
             onClick={() => setActiveTab("orders")}

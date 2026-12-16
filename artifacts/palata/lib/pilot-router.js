@@ -64,6 +64,32 @@ function publicExpert(p, admin) {
 }
 const validList = (xs, set) =>
   Array.isArray(xs) && xs.every((x) => set.includes(x));
+// Drafts belong only to the authenticated expert. No public card or notification is created.
+function validDraft(d) {
+  const strings=(v,max)=>Array.isArray(v)&&v.length<=max&&v.every(x=>typeof x==="string"&&x.length<=100);
+  return d && typeof d==="object" && !Array.isArray(d) && JSON.stringify(d).length<=45000 &&
+    ["years","education","bio","topics","sroNumber"].every(k=>typeof d[k]==="string") &&
+    ["trip","remote","accepts","shareCredentials","sroClaim"].every(k=>typeof d[k]==="boolean") &&
+    (d.other===null||typeof d.other==="string") &&
+    strings(d.area,150)&&strings(d.extras,300)&&strings(d.work,30)&&strings(d.contributions,60)&&
+    d.answers && typeof d.answers==="object" && !Array.isArray(d.answers) &&
+    Object.entries(d.answers).every(([k,v])=>["committee","goals"].includes(k)?strings(v,100):
+      ["declined","shareCredentials","notificationsPending"].includes(k)?typeof v==="boolean":typeof v==="string");
+}
+async function draftState(one,uid) {
+  const ready=await one("SELECT to_regclass('public.palata_expert_drafts') IS NOT NULL AS ready");
+  if(!ready.ready)return {draftEnabled:false};
+  const row=await one("SELECT revision,answers FROM public.palata_expert_drafts WHERE user_id=$1",[uid]);
+  return {draftEnabled:true,draftRevision:row?.revision??null,draft:row?.answers??null};
+}
+async function writeDraft(one,uid,revision,data) {
+  const row=await one(`INSERT INTO public.palata_expert_drafts(user_id,answers)
+    VALUES($1,$2::jsonb) ON CONFLICT(user_id) DO UPDATE SET answers=excluded.answers,
+    revision=gen_random_uuid(),updated_at=now() WHERE palata_expert_drafts.revision=$3::uuid RETURNING revision`,
+    [uid,data===null?null:JSON.stringify(data),revision]);
+  need(row,"Анкета изменилась в другой вкладке. Перед обновлением страницы скопируйте свои изменения.",409);
+  return row.revision;
+}
 export function pilotRouter({
   pool,
   requireAuth,
@@ -329,7 +355,7 @@ export function pilotRouter({
           cert,
           can,
           mayCreate,
-          account: expert ? await ownProfile(one, many, uid) : undefined,
+          account: expert ? {...await ownProfile(one,many,uid),...await draftState(one,uid)} : undefined,
           profile: profile ? publicExpert(profile, true) : null,
           directions: await dirs(),
           regions: await regions(),
@@ -351,6 +377,12 @@ export function pilotRouter({
           await many("INSERT INTO pse_preferences(recipient,fallback,email_topics) VALUES($1,$2,$3) ON CONFLICT(recipient) DO UPDATE SET fallback=excluded.fallback,email_topics=excluded.email_topics",[uid,selected.includes("invite"),selected]);
           await many("UPDATE palata_pilot_profiles SET participation=participation - 'notificationsPending' WHERE user_id=$1",[uid]);
           return {};
+        }
+        if (a === "draft") {
+          need(expert);
+          need(validDraft(b.data) && (b.revision===null||uuid(b.revision)),"Проверьте поля черновика",400);
+          need((await draftState(one,uid)).draftEnabled,"Автосохранение пока недоступно",503);
+          return {revision:await writeDraft(one,uid,b.revision,b.data)};
         }
         if (a === "account") {
           need(expert);
@@ -380,6 +412,10 @@ export function pilotRouter({
             }
             answers.shareCredentials=true;
           }
+          const ds=await draftState(one,uid);
+          if(ds.draftEnabled){
+            need(b.draftRevision===ds.draftRevision || (b.draftRevision===undefined && !ds.draft),"Анкета изменилась. Скопируйте свои изменения и обновите страницу.",409);
+          }
           const saved = await saveAccount({uid,b,one,many,validateDirections,regions});
           if(!profile?.sro && typeof b.sroClaim==="boolean") {
             const number=b.sroClaim ? field(b.sroNumber,80,1,true) : null;
@@ -387,6 +423,7 @@ export function pilotRouter({
           }
           await many("UPDATE palata_pilot_profiles SET topics=$2,contributions=$3,participation=$4::jsonb WHERE user_id=$1",
             [uid,field(b.topics,800,0),[...new Set(b.contributions)],JSON.stringify(answers)]);
+          if(ds.draftEnabled) saved.revision=await writeDraft(one,uid,ds.draftRevision,null);
           return saved;
         }
         if (a === "sro") {

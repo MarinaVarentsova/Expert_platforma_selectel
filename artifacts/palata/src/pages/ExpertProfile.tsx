@@ -1,10 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { BadgeCheck, LockKeyhole, UserRound } from "lucide-react";
 import "./ExpertProfile.css";
 import {ParticipationForm,type Participant,type Answers} from "./Participation";
 
 type Option = { id: string; name: string };
+type Draft = {
+  answers: Answers; contributions: string[]; topics: string; area: string[]; extras: string[];
+  years:string; education:string; bio:string; other:string|null; sroNumber:string;
+  sroClaim:boolean; shareCredentials:boolean; remote:boolean; accepts:boolean; trip:boolean; work:string[];
+};
 export type Account = {
+  draft?: Draft | null; draftRevision?: string|null; draftEnabled?:boolean;
   full_name: string;
   email: string;
   phone: string | null; sro_number?: string | null;
@@ -82,35 +88,37 @@ export function ExpertProfile({
   profile: p,
   directions,
   regions,
-  save,
+  save, saveDraft,
   go,
 }: {
   account: Account;
   profile: Profile | null;
   directions: Option[];
   regions: Option[];
-  save: (data: Record<string, unknown>, done: () => void) => void;
+  save: (data: Record<string, unknown>, done: (revision?:string) => void) => Promise<void>;
+  saveDraft: (data:Draft,revision:string|null)=>Promise<{revision:string}>;
   go: (next: string) => void;
 }) {
-  const [sroClaim,claim]=useState(!!a.sro_number),[sroNumber,number]=useState(a.sro_number||"");
-  const [shareCredentials,share]=useState(p?.participation?.shareCredentials === true);
-  const [answers,update]=useState<Answers>(p?.participation??{});
-  const [contributions,setContributions]=useState(p?.contributions??[]);
-  const [topics,setTopics]=useState(p?.topics??"");
-  const [years, setYears] = useState(a.experience_years?.toString() ?? ""),
-    [education, educate] = useState(a.education || ""),
-    [bio, describe] = useState(a.bio || "");
-  const [area, setArea] = useState(a.regions),
+  const initial=useRef(a.draft).current;
+  const [sroClaim,claim]=useState(initial?.sroClaim ?? (!!a.sro_number)),[sroNumber,number]=useState(initial?.sroNumber ?? (a.sro_number||""));
+  const [shareCredentials,share]=useState(initial?.shareCredentials ?? (p?.participation?.shareCredentials === true));
+  const [answers,update]=useState<Answers>(initial?.answers ?? (p?.participation??{}));
+  const [contributions,setContributions]=useState(initial?.contributions ?? (p?.contributions??[]));
+  const [topics,setTopics]=useState(initial?.topics ?? (p?.topics??""));
+  const [years, setYears] = useState(initial?.years ?? (a.experience_years?.toString() ?? "")),
+    [education, educate] = useState(initial?.education ?? (a.education || "")),
+    [bio, describe] = useState(initial?.bio ?? (a.bio || ""));
+  const [area, setArea] = useState(initial?.area ?? (a.regions)),
     [regionQuery, searchRegion] = useState(""),
     [query, search] = useState("");
   const [extras, more] = useState(
-      (p?.extra_directions || []).filter((id) => !a.verified.includes(id)),
+      (initial?.extras ?? (p?.extra_directions || [])).filter((id) => !a.verified.includes(id)),
     ),
-    [other, setOther] = useState<string | null>(p?.other_direction || null);
-  const [trip, setTrip] = useState(a.business_trip_ready),
-    [remote, setRemote] = useState(p?.remote ?? true),
-    [accepts, setAccepts] = useState(a.accepts_requests),
-    [work, setWork] = useState(p?.formats ?? ["exam"]);
+    [other, setOther] = useState<string | null>(initial ? initial.other : p?.other_direction || null);
+  const [trip, setTrip] = useState(initial?.trip ?? (a.business_trip_ready)),
+    [remote, setRemote] = useState(initial?.remote ?? (p?.remote ?? true)),
+    [accepts, setAccepts] = useState(initial?.accepts ?? (a.accepts_requests)),
+    [work, setWork] = useState(initial?.work ?? (p?.formats ?? ["exam"]));
   const [state, say] = useState(""),
     [error, warn] = useState("");
   const available = matching(
@@ -120,7 +128,62 @@ export function ExpertProfile({
   const chosen = (list: Option[], ids: string[]) =>
     list.filter((o) => ids.includes(o.id));
   const verified = chosen(directions, a.verified);
-  const dirty = state === "Изменения не сохранены";
+  const data=JSON.stringify({answers, contributions,topics,area,extras,years,education,bio,other,sroNumber,
+    sroClaim,shareCredentials,remote,accepts,trip,work});
+  const rev=useRef(a.draftRevision??null);
+  const latest=useRef(data);
+  const [stored,remember]=useState(data);
+  const last=useRef(data);
+  const saving=useRef<Promise<void>|null>(null);
+  const submitting=useRef(false);
+  const [posting,post]=useState(false);
+  const [failure,failed]=useState("");
+  const [draftStatus,status]=useState(initial?"Черновик восстановлен":"");
+  const dirty=data!==stored;
+  const writer=useRef(saveDraft);
+  writer.current=saveDraft;
+  async function flush(){
+    if(!a.draftEnabled || submitting.current || latest.current===last.current)return;
+    if(saving.current)return saving.current;
+    saving.current=(async()=>{
+      while(!submitting.current && latest.current!==last.current){
+        const text=latest.current;
+        status("Сохраняем черновик…");
+        try{
+          const result=await writer.current(JSON.parse(text),rev.current);
+          rev.current=result.revision;
+          last.current=text;
+          remember(text);
+          failed("");
+          status("Черновик сохранён");
+        }catch(e){
+          status("");
+          failed(e instanceof Error && e.message.includes("изменил")?e.message:"Черновик не сохранён. Проверьте связь.");
+          break;
+        }
+      }
+    })().finally(()=>{saving.current=null});
+    return saving.current;
+  }
+  useEffect(()=>{
+    latest.current=data;
+    if(data===last.current || !a.draftEnabled)return;
+    status("Сохраняем черновик…");
+    const timer=setTimeout(()=>void flush(),900);
+    return ()=>clearTimeout(timer);
+  },[data,a.draftEnabled]);
+  useEffect(()=>{
+    const now=()=>void flush();
+    const hide=()=>{if(document.hidden)now()};
+    window.addEventListener("online",now);
+    window.addEventListener("pagehide",now);
+    document.addEventListener("visibilitychange",hide);
+    return ()=>{
+      window.removeEventListener("online",now);
+      window.removeEventListener("pagehide",now);
+      document.removeEventListener("visibilitychange",hide);
+    };
+  },[a.draftEnabled]);
   useEffect(() => {
     if (!dirty) return;
     const preventLoss = (e: BeforeUnloadEvent) => {
@@ -152,7 +215,7 @@ export function ExpertProfile({
         say("Изменения не сохранены");
         warn("");
       }}
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         if (missing.length) {
           const { id, hint } = missing[0];
@@ -164,8 +227,13 @@ export function ExpertProfile({
           block?.scrollIntoView({block: "start"});
           return;
         }
-        save(
-          {
+        if(submitting.current)return;
+        submitting.current=true;
+        post(true);
+        try {
+        await saving.current;
+        await save(
+          {draftRevision:rev.current,
             action: "account", sroClaim,sroNumber,shareCredentials, participation:answers, contributions, topics,
             experience_years: years === "" ? null : Number(years),
             education,
@@ -178,13 +246,23 @@ export function ExpertProfile({
             other_direction: other?.trim() || "",
             extra_directions: extras,
           },
-          () => {
+          (revision) => {
+            rev.current=revision??null;
+            last.current=data;
+            remember(data);
+            status("");failed("");
             say("Профиль сохранён");
             warn("");
           },
         );
+        } finally {
+          submitting.current=false;
+          post(false);
+          void flush();
+        }
       }}
     >
+      <fieldset disabled={posting} className="ep-form ep-fields">
       <div className="ep-title">
         <div>
           <h2>{p ? "Мой профиль" : "Создайте профиль эксперта"}</h2>
@@ -195,6 +273,8 @@ export function ExpertProfile({
           </p>
         </div>
         {p && <span className="pc-tag">Эксперт № {p.number}</span>}
+        <button type="submit" disabled={posting} className="primary ep-top-save">{posting?"Сохраняем…":p?"Сохранить профиль":"Сохранить и продолжить"}</button>
+        <p className="ep-note">{a.draftEnabled?"Черновик сохраняется автоматически и виден только вам. ":""}{p?"Нажмите «Сохранить профиль», чтобы применить изменения.":"Чтобы завершить анкету, нажмите «Сохранить и продолжить»."}</p>
       </div>
       <section>
         <div className="ep-heading">
@@ -445,14 +525,16 @@ export function ExpertProfile({
       {p && <div className="pc-actions">
         <a href="/pilot?tab=messages&settings=1">Настроить уведомления</a>
       </div>}
+      </fieldset>
       <div className="ep-footer">
         <div className="ep-progress">
           <strong>Обязательные пункты · {complete} из {checks.length}</strong>
           <progress aria-label="Заполнение анкеты" value={complete} max={checks.length}/>
           {error ? <span role="alert">{error}</span> :
-            <span role="status">{state || (p ? "Можно изменить ответы" : "Далее — настройка уведомлений")}</span>}
+            failure && dirty ? <span role="alert">{failure} <button type="button" onClick={()=>void flush()}>Повторить</button></span> :
+            <span role="status">{posting?"Сохраняем профиль…":dirty ? (a.draftEnabled?"Сохраняем черновик…":"Изменения не сохранены") : draftStatus || (state==="Профиль сохранён"?state:(p ? "Можно изменить ответы" : "Далее — настройка уведомлений"))}</span>}
         </div>
-        <button type="submit" className="primary">
+        <button type="submit" disabled={posting} className="primary">
           {p ? "Сохранить профиль" : "Сохранить и продолжить"}
         </button>
       </div>

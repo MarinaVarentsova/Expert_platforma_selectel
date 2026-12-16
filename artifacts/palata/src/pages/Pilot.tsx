@@ -200,6 +200,7 @@ async function request<T>(path = "", data?: Payload): Promise<T> {
       "Content-Type": "application/json",
     },
     body: data ? JSON.stringify(data) : undefined,
+    ...(data?.action==="draft"?{keepalive:true,signal:AbortSignal.timeout(12000)}:{}),
   });
   const result = await res.json().catch(() => null);
   if (!res.ok || !result)
@@ -1677,7 +1678,8 @@ function Workspace({ owner }: { owner: string }) {
             directions={d.directions}
             regions={d.regions}
             go={go}
-            save={(values, ok) => void send(values, ok)}
+            saveDraft={(data,revision)=>request<{revision:string}>("",{action:"draft",data,revision})}
+            save={async(values,ok)=>{await send(values, result=>ok((result as {revision?:string}).revision));}}
           />
         ) : current === "messages" ? (
           <Messages d={d} owner={owner} order={openOrder} />

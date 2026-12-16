@@ -25,19 +25,7 @@ function StatusBadge({ result, verifying }: { result: CertResult | null; verifyi
   }
   if (!result || result.status === "idle") return null;
 
-  const certNotFoundMsg = (
-    <>
-      Сертификат {result.raw.trim()} не найден или срок его действия истёк. Новый сертификат можно получить на сайте{" "}
-      <a
-        href="https://палатаэкспертов.рф/"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="underline font-semibold hover:opacity-75"
-      >
-        палатаэкспертов.рф
-      </a>
-    </>
-  );
+  const certNotFoundMsg = "Проверить сертификат не удалось. Сверьте фамилию, имя, отчество и номер с документом. Если всё верно, обратитесь в Палату.";
 
   const map: Record<CertStatus, { icon: React.ReactNode; text: React.ReactNode; cls: string }> = {
     verified: {
@@ -46,6 +34,11 @@ function StatusBadge({ result, verifying }: { result: CertResult | null; verifyi
         ? `Подтверждён. Направления: ${result.directionNames.join(", ")}${result.validTo ? ` (до ${new Date(result.validTo).toLocaleDateString("ru-RU")})` : ""}`
         : `Подтверждён${result.validTo ? ` (до ${new Date(result.validTo).toLocaleDateString("ru-RU")})` : ""}`,
       cls: "text-emerald-700 bg-emerald-50 border-emerald-200",
+    },
+    unavailable: {
+      icon: <Clock className="w-4 h-4" />,
+      text: "Нет ответа от сервиса проверки. Повторите через минуту.",
+      cls: "text-amber-700 bg-amber-50 border-amber-200",
     },
     not_found: {
       icon: <XCircle className="w-3.5 h-3.5 flex-shrink-0" />,
@@ -107,7 +100,7 @@ export function CertificateInputList({
               type="text"
               value={num}
               onChange={(e) => onChange(idx, e.target.value)}
-              onBlur={() => { if (num.trim()) onVerify(idx); }}
+        
               placeholder="Например: PS 003231"
               className={ic}
             />

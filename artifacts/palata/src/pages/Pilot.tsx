@@ -545,6 +545,7 @@ function Catalog({
   const admin = d.role === "admin";
   const nationwideId = d.regions.find((r) => r.name === "Вся Россия")?.id;
   const [phase,changePhase]=useState("");
+  const [pendingCert,setPendingCert]=useState(false);
   const [query,search]=useState("");
   const [feedback,announce]=useState("");
   const unsaved:Card[]=admin?(d.incomplete??[]).map((u,i)=>({...u,missing:true,number:"missing"+i,
@@ -553,7 +554,7 @@ function Catalog({
   const all=[...d.cards,...unsaved];
   const cards = all.filter(
     (c) =>
-      (!admin || ((!phase || stage(c)===phase) &&
+      (!admin || ((!pendingCert || !c.directions?.length) && (!phase || stage(c)===phase) &&
         ((c.internal_name||"")+" "+(c.missing?"":c.number)).toLocaleLowerCase("ru").includes(query.trim().toLocaleLowerCase("ru")))) &&
       (!dir || c.directions?.includes(dir)) &&
       (!reg || c.nationwide || c.regions?.includes(reg) ||
@@ -574,6 +575,7 @@ function Catalog({
             <button key={t} aria-pressed={phase===t} onClick={()=>changePhase(t)}>
              <strong>{t?all.filter(c=>stage(c)===t).length:all.length}</strong>{t||"Всего экспертов"}
             </button>)}</div>
+          <label><input type="checkbox" checked={pendingCert} onChange={e=>setPendingCert(e.target.checked)}/> Без подтверждённого направления · {all.filter(c=>!c.directions?.length).length}</label>
           <input aria-label="ФИО или номер карточки" type="search" placeholder="ФИО или номер карточки" value={query} onChange={e=>search(e.target.value)}/>
           <p>В Excel попадут ФИО и ответы отобранных участников. Поля телефона и почты в выгрузку не входят.</p>
           <button disabled={!cards.length} onClick={()=>{announce("");void exportDirectory(cards,d).then(()=>announce("Файл сформирован")).catch(()=>announce("Не удалось создать файл. Повторите попытку."))}}>Скачать Excel · {cards.length}</button>

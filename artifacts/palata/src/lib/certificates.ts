@@ -3,6 +3,7 @@ export type CertStatus =
   | "idle"
   | "verifying"
   | "verified"
+  | "unavailable"
   | "not_found"
   | "expired"
   | "no_name"
@@ -74,16 +75,16 @@ export async function verifyCertificate(
     is_active: boolean;
   };
 
-  const certsRes = await (import.meta.env.VITE_PSE_LIVE === "1"
-    ? fetch("/api/palata/check-expert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({number:raw,full_name:fullName})})
-    : fetch(`/api/palata/certificates?cert_id=${encodeURIComponent(certId)}`))
-    .then(r => r.json())
-    .catch(() => ({ success: false, rows: [] as CertRow[] }));
-  const certs: CertRow[] | null = certsRes.rows ?? null;
-
-  if (!certs || certs.length === 0) {
-    return { ...base, status: "not_found" };
-  }
+  let certs: CertRow[];
+  try {
+    const response = await (import.meta.env.VITE_PSE_LIVE === "1"
+      ? fetch("/api/palata/check-expert",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({number:raw,full_name:fullName}),signal:AbortSignal.timeout(12000)})
+      : fetch('/api/palata/certificates?cert_id='+encodeURIComponent(certId)));
+    const data=await response.json();
+    if(!response.ok || !data.success || !Array.isArray(data.rows)) return {...base,status:"unavailable"};
+    certs=data.rows;
+  } catch {return {...base,status:"unavailable"};}
+  if (!certs.length) return {...base,status:"not_found"};
 
   const today = new Date().toISOString().slice(0, 10);
 

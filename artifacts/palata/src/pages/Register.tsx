@@ -108,7 +108,7 @@ export default function Register() {
   // DEV: show verification token on success screen for manual testing
   const [verificationToken, setVerificationToken] = useState<string | null>(null);
 
-  const PALATA_URL = "палатаэкспертов.рф";
+  const [verifiedCount,setVerifiedCount]=useState(0);
 
   useEffect(() => {
     fetch("/api/palata/expertise-directions")
@@ -205,49 +205,13 @@ export default function Register() {
     let verifiedCerts: CertResult[]        = [];
     let newCertWarnings: string[]          = [];
 
-    if (role === "expert") {
-      if (!palataOk) {
-        setError("Регистрация эксперта возможна только при наличии действующего сертификата Палаты судебных экспертов.");
-        setLoading(false);
-        return;
-      }
-
-      for (let i = 0; i < certNumbers.length; i++) {
-        if (certNumbers[i].trim() ) {
-          preVerified[i] = await verifyCertificate(certNumbers[i], allDirections, fullName);
-        }
-      }
-      setCertResults(preVerified);
-
-      verifiedCerts = preVerified.filter((r): r is CertResult => r?.status === "verified");
-      const hasCerts = certNumbers.some(n => n.trim());
-
-      if (!hasCerts || verifiedCerts.length === 0) {
-        setError(
-          hasCerts
-            ? "Не найдено ни одного действующего сертификата. Регистрация эксперта возможна только с действующим сертификатом. " +
-              `Новый сертификат можно получить на сайте ПСЭ: ${PALATA_URL}`
-            : "Для регистрации эксперта укажите хотя бы один действующий сертификат."
-        );
-        setLoading(false);
-        return;
-      }
-
-      newCertWarnings = certNumbers
-        .map((num, i) => ({ num: normalizeCertNumber(num.trim()), result: preVerified[i] }))
-        .filter(({ num, result }) => num && result?.status !== "verified")
-        .map(({ num }) =>
-          `Сертификат ${num} не найден или срок его действия истёк. Он не был добавлен в профиль. ` +
-          `Новый сертификат можно получить на сайте ПСЭ: ${PALATA_URL}`
-        );
-    }
-
     if (role==="expert" && import.meta.env.VITE_PSE_LIVE==="1") {
+      const submitted=palataOk ? [...new Set(certNumbers.map(n=>n.trim()).filter(Boolean))] : [];
       const response=await fetch("/api/palata/enroll",{
         method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({email:email.trim(),password,full_name:fullName.trim(),phone:phone.trim(),
           consent_personal_data:consentPersonal,consent_platform_rules:consentRules,consent_marketing:consentMarketing,
-          certs:verifiedCerts.map(c=>c.number),regions:regionIds,trip:tripReady,sro:centrsudOk?centrsudNum.trim():null})
+          certs:submitted,regions:regionIds,trip:tripReady,sro:centrsudOk?centrsudNum.trim():null})
       });
       const result=await response.json();
       setLoading(false);
@@ -255,10 +219,17 @@ export default function Register() {
         setError(result.message||"Не удалось завершить регистрацию. Проверьте почту.");
         return;
       }
-      setRegisteredDirNames([...new Set(verifiedCerts.flatMap(c=>c.directionNames))]);
-      setCertWarnings(newCertWarnings);
+      setRegisteredDirNames([]);
+      setCertWarnings(result.verifiedCount && result.verifiedCount < submitted.length ? ["Часть номеров не подтверждена. Для уточнения обратитесь в Палату."] : []);
+      setVerifiedCount(result.verifiedCount ?? 0);
       setStep("success");
       return;
+    }
+    if(role==="expert"){
+      for(const [i,n] of certNumbers.entries()) if(n.trim()) preVerified[i]=await verifyCertificate(n,allDirections,fullName);
+      setCertResults(preVerified);
+      verifiedCerts=preVerified.filter((r): r is CertResult=>r?.status==="verified");
+      if(!palataOk || !verifiedCerts.length){setError("Проверьте ФИО и номер сертификата.");setLoading(false);return;}
     }
     // ── Register via auth-service ──────────────────────────────────────────
     const registerResult = await authRegister({
@@ -498,7 +469,7 @@ export default function Register() {
                   </ul>
                 ) : (
                   <p className="text-sm text-slate-400">
-                    Направления не определены — сертификаты будут проверены вручную.
+                    {verifiedCount ? "Сертификат подтверждён. Направления появятся в личном кабинете." : "Регистрация принята. Подтвердите почту и заполните анкету. Чтобы получать заказы, обратитесь в Палату судебных экспертов для подтверждения сертификата."}
                   </p>
                 )}
               </div>
@@ -564,7 +535,7 @@ export default function Register() {
         <aside>
           <button type="button" className="pse-back" onClick={() => setStep("role")}><ChevronLeft size={16}/> Выбрать другую роль</button>
           <h1>Регистрация <span>{role === "customer" ? "заказчика" : "эксперта"}</span></h1>
-          <p>{role === "customer" ? "Создайте аккаунт, чтобы разместить заявку и обсудить условия с экспертами." : "Для регистрации нужен действующий сертификат Палаты судебных экспертов."}</p>
+          <p>{role === "customer" ? "Создайте аккаунт, чтобы разместить заявку и обсудить условия с экспертами." : "Зарегистрироваться и заполнить анкету можно без сертификата. Для получения заказов потребуется его подтверждение."}</p>
           <ol>
             <li><i className="pse-icon ico-doc"/>Создайте аккаунт</li>
             <li><i className="pse-icon ico-send"/>Подтвердите почту</li>
@@ -578,7 +549,7 @@ export default function Register() {
             <div className="space-y-3">
               <div>
                 <Label required>ФИО</Label>
-                <input type="text" name="full_name" autoComplete="name" value={fullName} onChange={e => setFullName(e.target.value)}
+                <input type="text" name="full_name" autoComplete="name" value={fullName} onChange={e => {setFullName(e.target.value);setCertResults(p=>p.map(()=>null));}}
                   required placeholder="Иванов Иван Иванович" className={inputClass()} />
                 {role === "expert" && (
                   <p className="text-xs text-slate-400 mt-1">
@@ -691,12 +662,12 @@ export default function Register() {
                   <label className="flex items-start gap-3 cursor-pointer">
                     <input type="checkbox" checked={palataOk} onChange={e => setPalataOk(e.target.checked)}
                       className="mt-0.5 w-4 h-4 accent-[#002B5C]" />
-                    <p className="text-sm font-medium text-slate-800">Сертифицирован Палатой судебных экспертов</p>
+                    <p className="text-sm font-medium text-slate-800">Указать сертификат Палаты судебных экспертов сейчас</p>
                   </label>
                   {palataOk ? (
                     <div className="ml-7">
                       <p className="text-xs text-slate-400 mb-3">
-                        Введите номера сертификатов. Направления экспертизы определятся автоматически.
+                        Введите цифры номера, например 003231. Если проверка не удалась, продолжайте регистрацию.
                       </p>
                       <CertificateInputList
                         numbers={certNumbers}
@@ -710,7 +681,7 @@ export default function Register() {
                     </div>
                   ) : (
                     <p className="ml-7 text-xs text-slate-400">
-                      Регистрация эксперта возможна только при наличии действующего сертификата ПСЭ.
+                      Можно продолжить без номера и подтвердить сертификат позже через Палату.
                     </p>
                   )}
                 </div>

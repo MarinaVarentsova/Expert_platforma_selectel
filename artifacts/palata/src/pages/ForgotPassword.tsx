@@ -46,7 +46,10 @@ export default function ForgotPassword() {
             <div className="flex flex-col items-center gap-4 py-2">
               <CheckCircle className="w-10 h-10 text-green-500" />
               <p className="text-sm text-[#111111] text-center leading-relaxed">
-                Если пользователь с таким email существует, письмо со ссылкой для восстановления отправлено.
+                Если этот адрес зарегистрирован, на него придёт письмо «Восстановление пароля».
+              </p>
+              <p className="w-full rounded-xl bg-blue-50 p-4 text-sm leading-relaxed text-[#163457] break-words">
+                <strong>Письмо не пришло?</strong> Проверьте «Спам» и «Промоакции». В поиске по всей почте укажите info@platformaekspertov.ru.
               </p>
               <button
                 onClick={() => navigate("/login")}

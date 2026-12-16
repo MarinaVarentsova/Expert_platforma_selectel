@@ -419,7 +419,10 @@ export default function Register() {
               отправлено письмо для подтверждения регистрации.
             </p>
             <p className="text-sm text-[#666666] leading-relaxed mb-6">
-              Перейдите по ссылке из письма, чтобы завершить регистрацию.
+              Откройте письмо «Подтверждение регистрации» и нажмите «Подтвердить email».
+            </p>
+            <p className="mb-6 rounded-xl bg-blue-50 p-4 text-left text-sm leading-relaxed text-[#163457] break-words">
+              <strong>Письма нет во входящих?</strong> Проверьте «Спам» и «Промоакции» или найдите письмо по адресу info@platformaekspertov.ru. Если вы нашли его в спаме, нажмите «Не спам» и откройте письмо во входящих. Повторно регистрироваться не нужно.
             </p>
             <Link href="/login">
               <button className="w-full btn-primary">Перейти на страницу входа</button>

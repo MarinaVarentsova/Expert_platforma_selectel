@@ -253,7 +253,7 @@ function translateError(msg: string): string {
   if (m.includes("invalid") || m.includes("credentials") || m.includes("password") || m.includes("not found"))
     return "Неверный email или пароль";
   if (m.includes("not confirmed") || m.includes("email") && m.includes("verif"))
-    return "Email не подтверждён. Проверьте почту и перейдите по ссылке из письма.";
+    return "Подтвердите почту по ссылке в письме «Подтверждение регистрации». Если письма нет во входящих, проверьте «Спам» и «Промоакции».";
   if (m.includes("too many") || m.includes("rate limit"))
     return "Слишком много попыток. Подождите немного и попробуйте снова.";
   if (m.includes("network") || m.includes("fetch"))

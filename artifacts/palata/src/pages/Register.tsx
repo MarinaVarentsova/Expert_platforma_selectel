@@ -18,6 +18,25 @@ type Step = "role" | "form" | "success";
 
 const IS_DEV = import.meta.env.DEV;
 
+function formatPhone(raw: string) {
+  const value = raw.trim();
+  if (!/^\+?[\d\s().-]*$/.test(value)) return null;
+  const digits = value.replace(/\D/g, "");
+  if (!digits) return value.startsWith("+") ? "+" : "";
+  if (digits.length > 15) return null;
+  // Retain explicit international prefixes, including +8xx.
+  if (value.startsWith("+") && !digits.startsWith("7")) return "+" + digits;
+  if (!/^[789]/.test(digits)) return digits;
+  const local = digits.startsWith("9") ? digits : digits.slice(1);
+  if (local.length > 10) return null;
+  let result = "+7";
+  if (local) result += " (" + local.slice(0, 3);
+  if (local.length > 3) result += ") " + local.slice(3, 6);
+  if (local.length > 6) result += "-" + local.slice(6, 8);
+  if (local.length > 8) result += "-" + local.slice(8);
+  return result;
+}
+
 function inputClass(extra = "") {
   return `w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#0F4C9A]/30 focus:border-[#0F4C9A] bg-white ${extra}`;
 }
@@ -45,6 +64,27 @@ export default function Register() {
   const [password, setPassword]           = useState("");
   const [confirmPwd, setConfirmPwd]       = useState("");
   const [phone, setPhone]                 = useState("");
+  const [phoneHint, setPhoneHint] = useState("");
+
+  function changePhone(input: HTMLInputElement) {
+    const raw = input.value;
+    const next = formatPhone(raw);
+    if (next === null) {
+      input.value = phone;
+      setPhoneHint("Введите номер телефона. Для международного номера начните с +.");
+      return;
+    }
+    const offset = input.selectionStart ?? raw.length;
+    const remaining = raw.slice(offset).replace(/\D/g, "").length;
+    input.value = next;
+    let pos = next.length;
+    for (let n = remaining; n && pos; ) {
+      if (/\d/.test(next[--pos])) n--;
+    }
+    input.setSelectionRange(pos, pos);
+    setPhone(next);
+    setPhoneHint("");
+  }
 
   const [companyName, setCompanyName]     = useState("");
   const [inn, setInn]                     = useState("");
@@ -124,8 +164,13 @@ export default function Register() {
     setError(null);
 
     // ── Client-side validation ─────────────────────────────────────────────
-    if (!/^\+?[\d\s().-]+$/.test(phone.trim()) || !/^\d{10,15}$/.test(phone.replace(/\D/g,""))) {
-      setError("Укажите телефон с кодом города или страны."); return;
+    const tel = (e.currentTarget as HTMLFormElement).elements.namedItem("phone") as HTMLInputElement;
+    const digits = phone.replace(/\D/g, "");
+    if (tel.value !== phone || !/^\d{10,15}$/.test(digits) || (phone.startsWith("+7") && digits.length !== 11)) {
+      tel.value = phone;
+      setPhoneHint("Проверьте номер телефона с кодом города или страны.");
+      tel.focus();
+      return;
     }
     if (role==="expert" && centrsudOk && !centrsudNum.trim()) {setError("Укажите номер в реестре СРО «ЦСЭ».");return;}
     if (!fullName.trim()) { setError("Введите ФИО"); return; }
@@ -533,7 +578,7 @@ export default function Register() {
             <div className="space-y-3">
               <div>
                 <Label required>ФИО</Label>
-                <input type="text" value={fullName} onChange={e => setFullName(e.target.value)}
+                <input type="text" name="full_name" autoComplete="name" value={fullName} onChange={e => setFullName(e.target.value)}
                   required placeholder="Иванов Иван Иванович" className={inputClass()} />
                 {role === "expert" && (
                   <p className="text-xs text-slate-400 mt-1">
@@ -543,18 +588,22 @@ export default function Register() {
               </div>
               <div>
                 <Label required>Электронная почта</Label>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+                <input type="email" name="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)}
                   required placeholder="example@domain.ru" className={inputClass()} />
               </div>
               <div>
                 <Label required>Телефон</Label>
-                <input type="tel" required autoComplete="tel" maxLength={30} value={phone} onChange={e => setPhone(e.target.value)}
+                <input type="tel" name="phone" aria-label="Телефон" required autoComplete="tel" inputMode="tel"
+                  aria-describedby={phoneHint ? "phone-hint" : undefined}
+                  value={phone} onChange={e => changePhone(e.currentTarget)}
+                  onBlur={e => { if (e.currentTarget.value !== phone) changePhone(e.currentTarget); }}
                   placeholder="+7 (999) 000-00-00" className={inputClass()} />
+                {phoneHint && <p id="phone-hint" role="alert" className="text-xs text-red-700 mt-1">{phoneHint}</p>}
               </div>
               <div>
                 <Label required>Пароль</Label>
                 <div className="relative">
-                  <input type={showPwd ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)}
+                  <input type={showPwd ? "text" : "password"} name="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)}
                     required minLength={8} placeholder="Не менее 8 символов" className={inputClass("pr-10")} />
                   <button type="button" onClick={() => setShowPwd(v => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -564,7 +613,7 @@ export default function Register() {
               </div>
               <div>
                 <Label required>Повторите пароль</Label>
-                <input type={showPwd ? "text" : "password"} value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)}
+                <input type={showPwd ? "text" : "password"} name="confirm_password" autoComplete="new-password" value={confirmPwd} onChange={e => setConfirmPwd(e.target.value)}
                   required placeholder="Повторите пароль" className={inputClass()} />
               </div>
             </div>

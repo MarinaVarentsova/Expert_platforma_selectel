@@ -15,7 +15,7 @@ import {
   need,
   nextThread,
   PilotError,
-  uuid,
+  uuid, checkCredentials,
 } from "./pilot-rules.js";
 
 export const profileSQL = `SELECT p.user_id,p.public_no::text AS number,p.formats,p.remote,p.topics,p.contributions,p.participation,p.other_direction,p.extra_directions,
@@ -406,10 +406,7 @@ export function pilotRouter({
           if (b.shareCredentials===true) {
             const person=await one("SELECT full_name FROM palata_users WHERE id=$1",[uid]);
             const surname=person.full_name.trim().split(/\s+/)[0].toLowerCase();
-            for(const key of ["docs","degree","honors"]) {
-              const v=field(answers[key],800,0);
-              need(!v || !v.toLowerCase().split(/[^\p{L}-]+/u).includes(surname) && !/(?:№|номер\s*\d|#\s*\d)/iu.test(v),"Уберите ФИО и номера документов из открытых сведений",400);
-            }
+            checkCredentials(answers,surname);
             answers.shareCredentials=true;
           }
           const ds=await draftState(one,uid);
@@ -422,7 +419,7 @@ export function pilotRouter({
             await many("UPDATE palata_expert_profiles SET centrsudexpert_registry_number=$2 WHERE user_id=$1",[uid,number]);
           }
           await many("UPDATE palata_pilot_profiles SET topics=$2,contributions=$3,participation=$4::jsonb WHERE user_id=$1",
-            [uid,field(b.topics,800,0),[...new Set(b.contributions)],JSON.stringify(answers)]);
+            [uid,field(b.topics,800,0,false,"Темы выступлений"),[...new Set(b.contributions)],JSON.stringify(answers)]);
           if(ds.draftEnabled) saved.revision=await writeDraft(one,uid,ds.draftRevision,null);
           return saved;
         }

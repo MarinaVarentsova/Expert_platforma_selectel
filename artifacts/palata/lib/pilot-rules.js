@@ -71,14 +71,14 @@ export function cleanParticipation(data) {
     result[key] = value;
   }
   for (const key of Object.keys(survey.fields))
-    result[key] = field(data[key], 800, 0, ["degree","docs","honors"].includes(key));
+    result[key] = field(data[key], 800, 0, ["degree","docs","honors"].includes(key), survey.fields[key]);
   result.declined = data.declined === true;
   return result;
 }
 export const uuid = (v) =>
   typeof v === "string" &&
   /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v);
-export function field(value, limit = 1000, min = 1, privateData = false) {
+export function field(value, limit = 1000, min = 1, privateData = false, label = "") {
   const text =
     typeof value === "string"
       ? value
@@ -88,18 +88,31 @@ export function field(value, limit = 1000, min = 1, privateData = false) {
       : "";
   need(
     text.length >= min && text.length <= limit,
-    "Проверьте длину текста",
+    label ? "Проверьте длину текста в поле «"+label+"»." : "Проверьте длину текста",
     400,
   );
-  if (!privateData)
+  if (!privateData) {
+    // Only ignore complete lists of specialty codes in questionnaire fields.
+    const checked = label ? text.replace(/(?<![\d.+()-])(?<!\d\s)([1-9]\d?)\.[1-9]\d?(?:\s+\1\.[1-9]\d?){2,}(?![\d.+()-]|\s\d)/gu, " CODE ") : text;
     need(
       !/[@＠]|(?:https?:|www\.|t\.me|wa\.me|телеграм|ватсап)|[\p{L}\d-]+\s*\.\s*(?:ru|рф|com|org|net|pro|io|me)(?!\p{L})|(?:\d[\s()+.-]*){9}/iu.test(
-        text,
+        checked,
       ),
-      "Уберите телефоны, ссылки и адреса из текста. Контакты откроются после согласования.",
+      label ? "В поле «"+label+"» уберите контакты, ссылки и длинные номера." : "Уберите телефоны, ссылки и адреса из текста. Контакты откроются после согласования.",
       400,
     );
+  }
   return text;
+}
+export function checkCredentials(answers, surname) {
+  for (const key of ["docs","degree","honors"]) {
+    const label = survey.fields[key];
+    const v = field(answers[key],800,0,true);
+    need(!v || (!v.toLowerCase().split(/[^\p{L}-]+/u).includes(surname) &&
+      !/(?:№|\bNo\.?\s*\d|номер\s*\d|#\s*\d|\d{9,})/iu.test(v)),
+      "В поле «"+label+"» уберите ФИО и номера документов или отключите показ регалий и сохраните анкету.",400);
+    field(v,800,0,false,label);
+  }
 }
 export function checkOffer(price, due, today) {
   need(

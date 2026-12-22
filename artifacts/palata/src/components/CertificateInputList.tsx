@@ -8,7 +8,7 @@ interface Props {
   verifying: boolean[];
   onChange: (idx: number, val: string) => void;
   onVerify: (idx: number) => void;
-  onAdd: () => void;
+  onAdd?: () => void;
   onRemove: (idx: number) => void;
   allowRemove?: boolean;
   inputClass?: string;
@@ -126,14 +126,14 @@ export function CertificateInputList({
         </div>
       ))}
 
-      <button
+      {onAdd && <button
         type="button"
         onClick={onAdd}
         className="flex items-center gap-1.5 text-xs font-semibold text-[#002B5C] hover:text-[#0F4C9A] transition-colors"
       >
         <Plus className="w-3.5 h-3.5" />
         Добавить сертификат
-      </button>
+      </button>}
     </div>
   );
 }

@@ -1,13 +1,13 @@
 import { field, need, formats } from "./pilot-rules.js";
 
-export function otherDirection(value) {
+export function otherDirection(value, profile = false) {
   if (value == null || value === "") return "";
   need(
     typeof value === "string" && value.trim().length > 0,
     "Укажите название экспертизы в поле «Другое»",
     400,
   );
-  return field(value, 240, 1);
+  return field(value, 240, 1, false, profile ? "Другое направление экспертизы" : "");
 }
 
 // Read personal data only for the signed-in expert. Never include this object in directory rows.
@@ -66,7 +66,7 @@ export async function saveAccount({
   );
   const uniqueRegions = [...new Set(b.regions)];
   const extras = await validateDirections(b.extra_directions || []);
-  const other = otherDirection(b.other_direction);
+  const other = otherDirection(b.other_direction, true);
   need(
     Array.isArray(b.formats) &&
       b.formats.every((x) => formats.includes(x)) &&

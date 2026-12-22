@@ -203,6 +203,11 @@ export function ExpertProfile({
   ];
   if (other !== null) checks.unshift({ id: "ep-other", ok: !!other.trim(), hint: "Укажите вид экспертизы." });
   if (sroClaim && !p?.sro) checks.unshift({ id: "ep-sro", ok: !!sroNumber.trim(), hint: "Укажите номер в реестре СРО." });
+  const credentials = ["docs","degree","honors"] as const;
+  const blocked = shareCredentials ? credentials.find(k =>
+    /(?:№|\bNo\.?\s*\d|номер\s*\d|#\s*\d|\d{9,}|@|https?:|www\.)/iu.test(
+      (answers[k]||"").normalize("NFKC").replace(/\p{Cf}/gu,"")
+    )) : undefined;
   const missing = checks.filter(item => !item.ok);
   const complete = checks.length - missing.length;
   return (
@@ -217,6 +222,13 @@ export function ExpertProfile({
       }}
       onSubmit={async (e) => {
         e.preventDefault();
+        if (blocked) {
+          warn("Уберите номера и контакты из открытых сведений или скройте регалии.");
+          const input = document.getElementById("credentials-"+blocked);
+          input?.focus({preventScroll:true});
+          input?.scrollIntoView({block:"center"});
+          return;
+        }
         if (missing.length) {
           const { id, hint } = missing[0];
           warn(hint);
@@ -419,15 +431,20 @@ export function ExpertProfile({
       <section>
         <h2>Документы и регалии</h2>
         <p>Расскажите о своих достижениях, чтобы коллегам было проще выбрать вас для совместной работы. Не указывайте ФИО, контакты и номера документов.</p>
-        {(["docs","degree","honors"] as const).map((k,i)=><label key={k}>
+        {credentials.map((k,i)=><div key={k}><label htmlFor={"credentials-"+k}>
           {["Дипломы о переподготовке, удостоверения и другие сертификаты","Учёная степень и учёное звание","Профессиональные достижения, награды и публикации"][i]}
-          <textarea rows={2} maxLength={800} value={answers[k]||""} onChange={e=>update({...answers,[k]:e.target.value})}
+          <textarea id={"credentials-"+k} aria-invalid={blocked===k} aria-describedby={blocked===k?"credentials-error":undefined} rows={2} maxLength={800} value={answers[k]||""} onChange={e=>update({...answers,[k]:e.target.value})}
           placeholder={["Для каждого документа укажите название, организацию и год выдачи","Например, доктор технических наук, профессор","Например, автор методики, 40 публикаций, лауреат отраслевой премии"][i]}/>
-        </label>)}
-        <label><input type="checkbox" checked={shareCredentials} onChange={e=>share(e.target.checked)}/>Показывать документы и регалии в моей карточке в каталоге коллег</label>
+        </label>
+        {blocked===k && <div id="credentials-error" role="alert" style={{color:"#9f251c",padding:"12px",background:"#fff2ef",borderRadius:12}}>
+          <p>Для публикации уберите номера документов и контакты. Можно оставить текст в анкете и скрыть весь раздел от коллег.</p>
+          <button type="button" onClick={()=>{share(false);warn("");}}>Скрыть регалии и оставить текст</button>
+        </div>}
+        </div>)}
+        <label><input type="checkbox" checked={shareCredentials} onChange={e=>{share(e.target.checked);warn("");}}/>Показывать документы и регалии в моей карточке в каталоге коллег</label>
         <details className="profile-preview"><summary>Что увидят коллеги</summary>
          <p>Ваша специальность, регион, стаж, форматы работы, рейтинг и подтверждённый статус участника СРО «ЦСЭ». ФИО и контакты скрыты.</p>
-         {shareCredentials ? <>
+         {blocked ? <p>Проверьте выделенное поле перед публикацией.</p> : shareCredentials ? <>
           <strong>Документы и регалии</strong>
           {[answers.docs,answers.degree,answers.honors].some(v=>v?.trim()) ?
             [answers.docs,answers.degree,answers.honors].map((v,i)=>v?.trim() && <p style={{whiteSpace:"pre-line"}} key={i}>{v}</p>) : <p>Пока ничего не указано.</p>}
@@ -528,7 +545,7 @@ export function ExpertProfile({
       </fieldset>
       <div className="ep-footer">
         <div className="ep-progress">
-          <strong>Обязательные пункты · {complete} из {checks.length}</strong>
+          <strong>{blocked ? "Проверьте раздел «Документы и регалии»" : <>Обязательные пункты · {complete} из {checks.length}</>}</strong>
           <progress aria-label="Заполнение анкеты" value={complete} max={checks.length}/>
           {error ? <span role="alert">{error}</span> :
             failure && dirty ? <span role="alert">{failure} <button type="button" onClick={()=>void flush()}>Повторить</button></span> :

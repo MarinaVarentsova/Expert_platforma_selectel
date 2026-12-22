@@ -108,6 +108,7 @@ export default function Register() {
   // DEV: show verification token on success screen for manual testing
   const [verificationToken, setVerificationToken] = useState<string | null>(null);
 
+  const [reviewRequired,setReviewRequired]=useState(false);
   const [verifiedCount,setVerifiedCount]=useState(0);
 
   useEffect(() => {
@@ -220,8 +221,9 @@ export default function Register() {
         return;
       }
       setRegisteredDirNames([]);
-      setCertWarnings(result.verifiedCount && result.verifiedCount < submitted.length ? ["Часть номеров не подтверждена. Для уточнения обратитесь в Палату."] : []);
+      setCertWarnings(result.unmapped ? ["Не все направления удалось определить. Уточните их в Палате. Сертификаты сохранены."] : !result.review && (result.unmatched ?? (result.verifiedCount && result.verifiedCount < submitted.length)) ? ["Проверьте номер и ФИО в сертификате. Если они указаны верно, обратитесь в Палату."] : []);
       setVerifiedCount(result.verifiedCount ?? 0);
+      setReviewRequired(result.review===true);
       setStep("success");
       return;
     }
@@ -472,7 +474,7 @@ export default function Register() {
                   </ul>
                 ) : (
                   <p className="text-sm text-slate-400">
-                    {verifiedCount ? "Сертификат подтверждён. Направления появятся в личном кабинете." : "Регистрация принята. Подтвердите почту и заполните анкету. Чтобы получать заказы, обратитесь в Палату судебных экспертов для подтверждения сертификата."}
+                    {reviewRequired ? "Регистрация принята. Подтвердите почту и заполните анкету. Сертификат требует проверки Палатой." : verifiedCount ? "Добавлено сертификатов из реестра Палаты — "+verifiedCount+". Посмотреть их можно в личном кабинете." : "Регистрация принята. Подтвердите почту и заполните анкету. Чтобы получать заказы, обратитесь в Палату судебных экспертов для подтверждения сертификата."}
                   </p>
                 )}
               </div>
@@ -670,7 +672,7 @@ export default function Register() {
                   {palataOk ? (
                     <div className="ml-7">
                       <p className="text-xs text-slate-400 mb-3">
-                        Введите цифры номера, например 003231. Если проверка не удалась, продолжайте регистрацию.
+                        {import.meta.env.VITE_PSE_LIVE==="1" ? "Введите один номер, например 003231. Остальные действующие сертификаты найдём по вашему полному ФИО и добавим в кабинет, если данные совпадут." : "Введите цифры номера, например 003231."}
                       </p>
                       <CertificateInputList
                         numbers={certNumbers}
@@ -678,7 +680,7 @@ export default function Register() {
                         verifying={certVerifying}
                         onChange={updateCert}
                         onVerify={verifyCert}
-                        onAdd={addCert}
+                        onAdd={import.meta.env.VITE_PSE_LIVE==="1" ? undefined : addCert}
                         onRemove={removeCert}
                       />
                     </div>

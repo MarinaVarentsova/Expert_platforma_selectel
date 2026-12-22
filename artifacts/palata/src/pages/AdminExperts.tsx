@@ -259,6 +259,11 @@ function ExpertListRow({ expert: e, active, compact, onClick }: {
                 </span>
               )}
               {/* Verified badges */}
+              {!e.palata_registry_verified && e.palata_registry_number && (
+                <span className="text-xs text-amber-900 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">
+                  Проверить сертификат ПСЭ № {e.palata_registry_number}
+                </span>
+              )}
               {e.palata_registry_verified && (
                 <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">ПСЭ ✓</span>
               )}

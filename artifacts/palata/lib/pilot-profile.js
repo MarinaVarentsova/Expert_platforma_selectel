@@ -7,7 +7,7 @@ export function otherDirection(value, profile = false) {
     "Укажите название экспертизы в поле «Другое»",
     400,
   );
-  return field(value, 240, 1, false, profile ? "Другое направление экспертизы" : "");
+  return field(value, 240, 1, profile, profile ? "Другое направление экспертизы" : "");
 }
 
 // Read personal data only for the signed-in expert. Never include this object in directory rows.

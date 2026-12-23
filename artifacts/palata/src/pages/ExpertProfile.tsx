@@ -1,7 +1,9 @@
 import { useEffect, useState, useRef } from "react";
 import { BadgeCheck, LockKeyhole, UserRound } from "lucide-react";
 import "./ExpertProfile.css";
-import {ParticipationForm,type Participant,type Answers} from "./Participation";
+import { flushSync } from "react-dom";
+import { credentialKeys as credentials, profileIssue } from "../../lib/profile-visibility.js";
+import {PrivateNote, ParticipationForm,type Participant,type Answers} from "./Participation";
 
 type Option = { id: string; name: string };
 type Draft = {
@@ -51,7 +53,9 @@ const labels: Record<string, string> = {
 export function OtherDirection({
   value,
   set,
+  privateAnswer = false,
 }: {
+  privateAnswer?: boolean;
   value: string | null;
   set: (v: string | null) => void;
 }) {
@@ -70,6 +74,7 @@ export function OtherDirection({
           Укажите вид экспертизы
           <input
             required
+            style={privateAnswer && profileIssue(value) ? {borderColor:"#ac6a00"} : undefined}
             maxLength={240}
             pattern={".*\\S.*"}
             title="Введите название экспертизы"
@@ -77,6 +82,7 @@ export function OtherDirection({
             value={value}
             onChange={(e) => set(e.target.value)}
           />
+          {privateAnswer && <PrivateNote value={value}/>}
         </label>
       )}
     </div>
@@ -203,11 +209,19 @@ export function ExpertProfile({
   ];
   if (other !== null) checks.unshift({ id: "ep-other", ok: !!other.trim(), hint: "Укажите вид экспертизы." });
   if (sroClaim && !p?.sro) checks.unshift({ id: "ep-sro", ok: !!sroNumber.trim(), hint: "Укажите номер в реестре СРО." });
-  const credentials = ["docs","degree","honors"] as const;
-  const blocked = shareCredentials ? credentials.find(k =>
-    /(?:№|\bNo\.?\s*\d|номер\s*\d|#\s*\d|\d{9,}|@|https?:|www\.)/iu.test(
-      (answers[k]||"").normalize("NFKC").replace(/\p{Cf}/gu,"")
-    )) : undefined;
+  const hidden = answers.hiddenCredentials ?? [];
+  const issues = credentials.filter(k=>shareCredentials && !hidden.includes(k) && profileIssue(answers[k],a.full_name));
+  const blocked = issues[0];
+  const preview = credentials.filter(k=>!hidden.includes(k) && answers[k]?.trim());
+  const fieldNames = {docs:"Дипломы и сертификаты",degree:"Учёная степень и звание",honors:"Достижения и публикации"};
+  function hideAndSave(form: HTMLFormElement | null) {
+    if (!form || submitting.current) return;
+    flushSync(()=> {
+      update({...answers,hiddenCredentials:[...hidden,...issues]});
+      warn("");
+    });
+    form.requestSubmit();
+  }
   const missing = checks.filter(item => !item.ok);
   const complete = checks.length - missing.length;
   return (
@@ -223,7 +237,7 @@ export function ExpertProfile({
       onSubmit={async (e) => {
         e.preventDefault();
         if (blocked) {
-          warn("Уберите номера и контакты из открытых сведений или скройте регалии.");
+          warn("Исправьте выделенный текст или скройте его от коллег.");
           const input = document.getElementById("credentials-"+blocked);
           input?.focus({preventScroll:true});
           input?.scrollIntoView({block:"center"});
@@ -384,7 +398,7 @@ export function ExpertProfile({
             {o.name} ×
           </button>
         ))}
-        <div id="ep-other" tabIndex={-1}><OtherDirection value={other} set={setOther} /></div>
+        <div id="ep-other" tabIndex={-1}><OtherDirection privateAnswer value={other} set={setOther} /></div>
       </section>
       <section id="ep-sro" tabIndex={-1}>
         <h2>Участие в СРО «ЦСЭ»</h2>
@@ -433,12 +447,19 @@ export function ExpertProfile({
         <p>Расскажите о своих достижениях, чтобы коллегам было проще выбрать вас для совместной работы. Не указывайте ФИО, контакты и номера документов.</p>
         {credentials.map((k,i)=><div key={k}><label htmlFor={"credentials-"+k}>
           {["Дипломы о переподготовке, удостоверения и другие сертификаты","Учёная степень и учёное звание","Профессиональные достижения, награды и публикации"][i]}
-          <textarea id={"credentials-"+k} aria-invalid={blocked===k} aria-describedby={blocked===k?"credentials-error":undefined} rows={2} maxLength={800} value={answers[k]||""} onChange={e=>update({...answers,[k]:e.target.value})}
+          <textarea id={"credentials-"+k} aria-invalid={issues.includes(k)} aria-describedby={issues.includes(k)?"credentials-error-"+k:undefined}
+          style={issues.includes(k)?{border:"2px solid #bd392b",background:"#fff8f6"}:undefined} rows={2} maxLength={800} value={answers[k]||""} onChange={e=>update({...answers,[k]:e.target.value})}
           placeholder={["Для каждого документа укажите название, организацию и год выдачи","Например, доктор технических наук, профессор","Например, автор методики, 40 публикаций, лауреат отраслевой премии"][i]}/>
         </label>
-        {blocked===k && <div id="credentials-error" role="alert" style={{color:"#9f251c",padding:"12px",background:"#fff2ef",borderRadius:12}}>
-          <p>Для публикации уберите номера документов и контакты. Можно оставить текст в анкете и скрыть весь раздел от коллег.</p>
-          <button type="button" onClick={()=>{share(false);warn("");}}>Скрыть регалии и оставить текст</button>
+        {issues.includes(k) && <div id={"credentials-error-"+k} role="alert" style={{color:"#912318",padding:12,background:"#fff2ef",borderRadius:12}}>
+          <p>{profileIssue(answers[k],a.full_name)} Исправьте текст или скройте {issues.length>1?"все выделенные поля":"это поле"} от коллег. Текст останется в анкете для вас и сотрудников ПСЭ.</p>
+          <button type="button" className="primary" onClick={e=>hideAndSave(e.currentTarget.form)}>
+            {issues.length>1?"Скрыть выделенные поля и сохранить":"Скрыть поле и сохранить"}
+          </button>
+        </div>}
+        {shareCredentials && hidden.includes(k) && <div>
+          <p>Поле скрыто от коллег. Текст доступен вам и сотрудникам ПСЭ.</p>
+          <button type="button" onClick={()=>update({...answers,hiddenCredentials:hidden.filter(id=>id!==k)})}>Вернуть поле в карточку</button>
         </div>}
         </div>)}
         <label><input type="checkbox" checked={shareCredentials} onChange={e=>{share(e.target.checked);warn("");}}/>Показывать документы и регалии в моей карточке в каталоге коллег</label>
@@ -446,8 +467,8 @@ export function ExpertProfile({
          <p>Ваша специальность, регион, стаж, форматы работы, рейтинг и подтверждённый статус участника СРО «ЦСЭ». ФИО и контакты скрыты.</p>
          {blocked ? <p>Проверьте выделенное поле перед публикацией.</p> : shareCredentials ? <>
           <strong>Документы и регалии</strong>
-          {[answers.docs,answers.degree,answers.honors].some(v=>v?.trim()) ?
-            [answers.docs,answers.degree,answers.honors].map((v,i)=>v?.trim() && <p style={{whiteSpace:"pre-line"}} key={i}>{v}</p>) : <p>Пока ничего не указано.</p>}
+          {preview.length ?
+            preview.map(k=><p style={{whiteSpace:"pre-line"}} key={k}>{answers[k]}</p>) : <p>Нет открытых сведений.</p>}
           <small>Уникальные публикации могут раскрыть ваше имя. Уберите сведения, которыми вы не хотите делиться.</small>
          </> : <p>Документы и регалии скрыты от коллег.</p>}
          <p>Проверьте текст перед сохранением. Администраторы видят полную анкету.</p>
@@ -545,14 +566,14 @@ export function ExpertProfile({
       </fieldset>
       <div className="ep-footer">
         <div className="ep-progress">
-          <strong>{blocked ? "Проверьте раздел «Документы и регалии»" : <>Обязательные пункты · {complete} из {checks.length}</>}</strong>
+          <strong>{blocked ? "Проверьте поле «"+fieldNames[blocked]+"»" : <>Обязательные пункты · {complete} из {checks.length}</>}</strong>
           <progress aria-label="Заполнение анкеты" value={complete} max={checks.length}/>
           {error ? <span role="alert">{error}</span> :
             failure && dirty ? <span role="alert">{failure} <button type="button" onClick={()=>void flush()}>Повторить</button></span> :
             <span role="status">{posting?"Сохраняем профиль…":dirty ? (a.draftEnabled?"Сохраняем черновик…":"Изменения не сохранены") : draftStatus || (state==="Профиль сохранён"?state:(p ? "Можно изменить ответы" : "Далее — настройка уведомлений"))}</span>}
         </div>
         <button type="submit" disabled={posting} className="primary">
-          {p ? "Сохранить профиль" : "Сохранить и продолжить"}
+          {blocked ? "Перейти к полю" : p ? "Сохранить профиль" : "Сохранить и продолжить"}
         </button>
       </div>
     </form>

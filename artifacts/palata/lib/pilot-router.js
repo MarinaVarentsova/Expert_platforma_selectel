@@ -1,3 +1,4 @@
+import { visibleCredentials } from "./profile-visibility.js";
 import { ownProfile, saveAccount, otherDirection } from "./pilot-profile.js";
 import { communicationRouter } from "./pilot-communications.js";
 import { mailSelection, orderAlerts, startWorker, vapidConfig } from "./pilot-alerts.js";
@@ -59,8 +60,7 @@ function publicExpert(p, admin) {
         other_direction,
         extra_directions,
       }
-    : {...card, qualifications: participation?.shareCredentials===true ?
-       {docs:participation.docs,degree:participation.degree,honors:participation.honors}:undefined};
+    : {...card, qualifications: visibleCredentials(participation)};
 }
 const validList = (xs, set) =>
   Array.isArray(xs) && xs.every((x) => set.includes(x));
@@ -73,7 +73,7 @@ function validDraft(d) {
     (d.other===null||typeof d.other==="string") &&
     strings(d.area,150)&&strings(d.extras,300)&&strings(d.work,30)&&strings(d.contributions,60)&&
     d.answers && typeof d.answers==="object" && !Array.isArray(d.answers) &&
-    Object.entries(d.answers).every(([k,v])=>["committee","goals"].includes(k)?strings(v,100):
+    Object.entries(d.answers).every(([k,v])=>["committee","goals","hiddenCredentials"].includes(k)?strings(v,100):
       ["declined","shareCredentials","notificationsPending"].includes(k)?typeof v==="boolean":typeof v==="string");
 }
 async function draftState(one,uid) {
@@ -419,7 +419,7 @@ export function pilotRouter({
             await many("UPDATE palata_expert_profiles SET centrsudexpert_registry_number=$2 WHERE user_id=$1",[uid,number]);
           }
           await many("UPDATE palata_pilot_profiles SET topics=$2,contributions=$3,participation=$4::jsonb WHERE user_id=$1",
-            [uid,field(b.topics,800,0,false,"Темы выступлений"),[...new Set(b.contributions)],JSON.stringify(answers)]);
+            [uid,field(b.topics,800,0,true,"Темы выступлений"),[...new Set(b.contributions)],JSON.stringify(answers)]);
           if(ds.draftEnabled) saved.revision=await writeDraft(one,uid,ds.draftRevision,null);
           return saved;
         }

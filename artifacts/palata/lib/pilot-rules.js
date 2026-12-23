@@ -1,3 +1,4 @@
+import { credentialKeys, profileIssue, hasContact } from "./profile-visibility.js";
 import survey from "./participation.json" with { type: "json" };
 export class PilotError extends Error {
   constructor(message, status = 400) {
@@ -71,7 +72,10 @@ export function cleanParticipation(data) {
     result[key] = value;
   }
   for (const key of Object.keys(survey.fields))
-    result[key] = field(data[key], 800, 0, ["degree","docs","honors"].includes(key), survey.fields[key]);
+    result[key] = field(data[key], 800, 0, true, survey.fields[key]);
+  const hidden = data.hiddenCredentials ?? [];
+  need(Array.isArray(hidden) && hidden.every(k=>credentialKeys.includes(k)), "Проверьте настройки видимости", 400);
+  result.hiddenCredentials = [...new Set(hidden)];
   result.declined = data.declined === true;
   return result;
 }
@@ -92,12 +96,8 @@ export function field(value, limit = 1000, min = 1, privateData = false, label =
     400,
   );
   if (!privateData) {
-    // Only ignore complete lists of specialty codes in questionnaire fields.
-    const checked = label ? text.replace(/(?<![\d.+()-])(?<!\d\s)([1-9]\d?)\.[1-9]\d?(?:\s+\1\.[1-9]\d?){2,}(?![\d.+()-]|\s\d)/gu, " CODE ") : text;
     need(
-      !/[@＠]|(?:https?:|www\.|t\.me|wa\.me|телеграм|ватсап)|[\p{L}\d-]+\s*\.\s*(?:ru|рф|com|org|net|pro|io|me)(?!\p{L})|(?:\d[\s()+.-]*){9}/iu.test(
-        checked,
-      ),
+      !hasContact(text, !!label),
       label ? "В поле «"+label+"» уберите контакты, ссылки и длинные номера." : "Уберите телефоны, ссылки и адреса из текста. Контакты откроются после согласования.",
       400,
     );
@@ -105,13 +105,10 @@ export function field(value, limit = 1000, min = 1, privateData = false, label =
   return text;
 }
 export function checkCredentials(answers, surname) {
-  for (const key of ["docs","degree","honors"]) {
-    const label = survey.fields[key];
-    const v = field(answers[key],800,0,true);
-    need(!v || (!v.toLowerCase().split(/[^\p{L}-]+/u).includes(surname) &&
-      !/(?:№|\bNo\.?\s*\d|номер\s*\d|#\s*\d|\d{9,})/iu.test(v)),
-      "В поле «"+label+"» уберите ФИО и номера документов или отключите показ регалий и сохраните анкету.",400);
-    field(v,800,0,false,label);
+  for (const key of credentialKeys) {
+    if (answers.hiddenCredentials?.includes(key)) continue;
+    const reason = profileIssue(answers[key], surname);
+    need(!reason, "Поле «"+survey.fields[key]+"». "+reason+" Исправьте текст или скройте поле от коллег.", 400);
   }
 }
 export function checkOffer(price, due, today) {

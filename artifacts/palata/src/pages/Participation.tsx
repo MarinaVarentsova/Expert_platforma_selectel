@@ -1,9 +1,11 @@
 import { type ReactNode } from "react";
+import { profileIssue } from "../../lib/profile-visibility.js";
 import survey from "../../lib/participation.json";
 
 type Labels = Record<string, string>;
 type Notes = keyof typeof survey.fields;
 export type Answers = Partial<Record<Notes | "frequency" | "terms", string>> & {
+  hiddenCredentials?: string[];
   notificationsPending?: boolean; shareCredentials?: boolean; declined?: boolean;
   goals?: string[];
   committee?: string[];
@@ -77,6 +79,12 @@ function AnswersList({
     </div>
   );
 }
+export function PrivateNote({value}:{value?:string}) {
+  const reason=profileIssue(value);
+  return reason ? <span role="status" style={{display:"block",background:"#fff5df",color:"#734600",padding:10,borderRadius:10}}>
+    {reason} Ответ виден только вам и сотрудникам ПСЭ. Можно сохранить без изменений.
+  </span> : null;
+}
 export function ParticipationForm({answers, update, contributions, setContributions, topics, setTopics}:{
  answers:Answers; update:(v:Answers)=>void; contributions:string[]; setContributions:(v:string[])=>void; topics:string; setTopics:(v:string)=>void
 }) {
@@ -84,12 +92,14 @@ export function ParticipationForm({answers, update, contributions, setContributi
     <label>
       {survey.fields[key]}
       <textarea
+        style={profileIssue(answers[key]) ? {borderColor:"#ac6a00"} : undefined}
         rows={2}
         maxLength={800}
         value={answers[key] || ""}
         placeholder={example}
         onChange={(e) => update({ ...answers, [key]: e.target.value })}
       />
+      <PrivateNote value={answers[key]}/>
     </label>
   );
   const select = (key: "frequency" | "terms", name: string) => (
@@ -143,10 +153,12 @@ export function ParticipationForm({answers, update, contributions, setContributi
           <textarea
             rows={3}
             maxLength={800}
+            style={profileIssue(topics) ? {borderColor:"#ac6a00"} : undefined}
             value={topics}
             onChange={(e) => setTopics(e.target.value)}
             placeholder="Например, вебинар для начинающих экспертов о том, как обосновать выбор методики."
           />
+          <PrivateNote value={topics}/>
         </label>
         {notes(
           "experience",

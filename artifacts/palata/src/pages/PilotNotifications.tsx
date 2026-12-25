@@ -12,8 +12,8 @@ const labels:Record<string,string>={
   reminders:"Напоминания за час до начала мероприятия",
   news:"Новости сообщества",
 };
-export function Notifications({email,finish,finishing,role}:{
-  email?:string;role:string;owner:string;finishing?:boolean;finish?:(topics:string[])=>void;
+export function Notifications({canOpen=true,email,finish,finishing,role}:{
+  canOpen?:boolean;email?:string;role:string;owner:string;finishing?:boolean;finish?:(topics:string[])=>void;
 }){
   const [chosen,set]=useState<string[]|null>(finish?["invite","market","orders","chat"]:null);
   const [message,say]=useState("");
@@ -43,7 +43,7 @@ export function Notifications({email,finish,finishing,role}:{
         }}/>{title}</label>
       </div>)}
       {!chosen.length && <p>Вы отключили письма. Проверяйте уведомления в личном кабинете.</p>}
-      <button type="button" className="primary" onClick={save}>{finish?"Сохранить и перейти к заказам":"Сохранить настройки"}</button>
+      <button type="button" className="primary" onClick={save}>{finish?(canOpen?"Сохранить и перейти к заказам":"Сохранить и вернуться в профиль"):"Сохранить настройки"}</button>
     </fieldset>}
     <p role="status">{message}</p>
   </section>

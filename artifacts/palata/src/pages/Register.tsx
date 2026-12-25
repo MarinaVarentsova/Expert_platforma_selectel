@@ -1,3 +1,4 @@
+import {RegistrationHelp,rememberRequest} from "./RegistrationHelp";
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { register as authRegister } from "@/lib/authClient";
@@ -155,6 +156,8 @@ export default function Register() {
   }
 
   function chooseRole(r: Role) {
+    navigate("/register?role="+r,{replace:true});
+    setError(null);
     setRole(r);
     setRegionIds([]);
     setStep("form");
@@ -395,6 +398,7 @@ export default function Register() {
     if (IS_DEV) {
       setVerificationToken(registerResult.verification_token ?? null);
     }
+    if(role==="customer")await rememberRequest(email);
     setStep("success");
     } catch {
       setLoading(false);
@@ -426,6 +430,8 @@ export default function Register() {
             <p className="mb-6 rounded-xl bg-blue-50 p-4 text-left text-sm leading-relaxed text-[#163457] break-words">
               <strong>Письма нет во входящих?</strong> Проверьте «Спам» и «Промоакции» или найдите письмо по адресу info@platformaekspertov.ru. Если вы нашли его в спаме, нажмите «Не спам» и откройте письмо во входящих. Повторно регистрироваться не нужно.
             </p>
+            <RegistrationHelp email={email}/>
+            <p className="text-sm mb-4">Ошиблись в адресе? Для исправления напишите в Палату на <a className="underline" href="mailto:info@platformaekspertov.ru">info@platformaekspertov.ru</a>. Не создавайте второй аккаунт.</p>
             <Link href="/login">
               <button className="w-full btn-primary">Перейти на страницу входа</button>
             </Link>
@@ -538,7 +544,7 @@ export default function Register() {
     <div className="min-h-[calc(100vh-72px)] bg-[#F4F4F4] px-4 py-10">
       <div className="pse-registration">
         <aside>
-          <button type="button" className="pse-back" onClick={() => setStep("role")}><ChevronLeft size={16}/> Выбрать другую роль</button>
+          <button type="button" className="pse-back" onClick={() => {navigate("/register",{replace:true});setStep("role");}}><ChevronLeft size={16}/> Выбрать другую роль</button>
           <h1>Регистрация <span>{role === "customer" ? "заказчика" : "эксперта"}</span></h1>
           <p>{role === "customer" ? "Создайте аккаунт, чтобы разместить заявку и обсудить условия с экспертами." : "Зарегистрироваться и заполнить анкету можно без сертификата. Для получения заказов потребуется его подтверждение."}</p>
           <ol>
@@ -558,7 +564,7 @@ export default function Register() {
                   required placeholder="Иванов Иван Иванович" className={inputClass()} />
                 {role === "expert" && (
                   <p className="text-xs text-slate-400 mt-1">
-                    Напишите имя полностью, как в сертификате.
+                    Укажите все части ФИО полностью, как в сертификате. Порядок слов не важен.
                   </p>
                 )}
               </div>
@@ -683,6 +689,8 @@ export default function Register() {
                         onAdd={import.meta.env.VITE_PSE_LIVE==="1" ? undefined : addCert}
                         onRemove={removeCert}
                       />
+                      {certResults.some(x=>x && x.status!=="verified" && x.status!=="idle") &&
+                        <button type="button" className="underline text-blue-800" onClick={()=>{setPalataOk(false);setCertNumbers([""]);setCertResults([null]);}}>Продолжить без номера</button>}
                     </div>
                   ) : (
                     <p className="ml-7 text-xs text-slate-400">
@@ -791,6 +799,7 @@ export default function Register() {
           {error && (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">
               <p className="text-sm text-red-700">{error}</p>
+              {/уже зарегистрирован/i.test(error) && <RegistrationHelp key={email} email={email}/>}
             </div>
           )}
 

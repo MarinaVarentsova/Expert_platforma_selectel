@@ -1,3 +1,4 @@
+import {RegistrationHelp,takeRequest} from "./RegistrationHelp";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { Eye, EyeOff, ArrowRight, CheckCircle, XCircle } from "lucide-react";
@@ -90,7 +91,10 @@ export default function Login() {
         navigate("/pilot?tab=messages&alert=" + alert);
         return;
       }
-      const intent = sessionStorage.getItem("palata-pilot-intent");
+      const original = sessionStorage.getItem("palata-pilot-intent");
+      void (async()=>{
+      const saved=state.user.role==="customer"?await takeRequest(state.user.email):null;
+      const intent = saved || original;
       sessionStorage.removeItem("palata-pilot-intent");
       const url = import.meta.env.VITE_PALATA_PILOT === "1" && state.user.role === "customer" && intent && ["exam","review","corporate"].includes(intent)
         ? "/customer/new-request?kind=" + intent
@@ -98,6 +102,7 @@ export default function Login() {
           ? "/pilot"
           : ROLE_DESTINATIONS[state.user.role] ?? "/";
       navigate(url);
+      })();
     }
   }, [state, navigate]);
 
@@ -213,6 +218,7 @@ export default function Login() {
             {error && (
               <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3">
                 <p className="text-xs text-red-700 font-medium">{error}</p>
+                {email && <RegistrationHelp key={email} email={email}/>}
               </div>
             )}
 

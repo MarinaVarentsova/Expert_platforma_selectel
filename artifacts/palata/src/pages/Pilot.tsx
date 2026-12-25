@@ -101,7 +101,9 @@ type Period = {
   end: string | null;
   phase: string;
 };
+type RequestDraft={revision:string;data:{kind:string;nonce:string;scope:string;travel:boolean;ids:string[];summary:string;region:string;budget:string;due:string;other:string|null}};
 type Data = {
+  customerDraft?: RequestDraft|null;
   role: string;
   can: boolean;
   cert: boolean;
@@ -200,7 +202,7 @@ async function request<T>(path = "", data?: Payload): Promise<T> {
       "Content-Type": "application/json",
     },
     body: data ? JSON.stringify(data) : undefined,
-    ...(data?.action==="draft"?{keepalive:true,signal:AbortSignal.timeout(12000)}:{}),
+    ...(data?.action==="draft" || data?.action==="customerDraft"?{keepalive:true,signal:AbortSignal.timeout(12000)}:{}),
   });
   const result = await res.json().catch(() => null);
   if (!res.ok || !result)
@@ -328,6 +330,7 @@ function Directions({
   );
 }
 function Composer({
+  onDraft,
   d,
   send,
   initial,
@@ -336,16 +339,60 @@ function Composer({
 }: {
   d: Data;
   send: Send;
+  onDraft:(value:RequestDraft)=>void;
   initial: string;
   target?: Card;
   parent?: string;
 }) {
-  const [other, setOther] = useState<string | null>(null);
-  const [kind, setKind] = useState(initial),
-    [ids, setIds] = useState<string[]>([]),
-    [scope, setScope] = useState("market");
-  const [travel, setTravel] = useState(false),
-    [nonce] = useState(() => crypto.randomUUID());
+  const privateForm=d.role==="customer"&&!target&&!parent;
+  const [seed]=useState(()=>privateForm?d.customerDraft:null);
+  const saved=seed?.data;
+  const [other, setOther] = useState<string | null>(saved?.other??null);
+  const [kind, setKind] = useState(saved?.kind??initial),
+    [ids, setIds] = useState<string[]>(saved?.ids??[]),
+    [scope, setScope] = useState(saved?.scope??"market");
+  const [travel, setTravel] = useState(saved?.travel??false),
+    [nonce] = useState(() => saved?.nonce??crypto.randomUUID());
+  const form=useRef<HTMLFormElement>(null);
+  const revision=useRef(seed?.revision??null);
+  const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  const dirty=useRef(false);
+  const queue=useRef(Promise.resolve(true));
+  const [status,say]=useState(saved?"Черновик восстановлен":"Черновик сохранится автоматически. Его видите только вы.");
+  const [tick,changed]=useState(0);
+  const flush=useRef(()=>Promise.resolve(true));
+  flush.current=()=>{
+    clearTimeout(timer.current);
+    if(!privateForm||!dirty.current||!form.current)return queue.current;
+    dirty.current=false;
+    const f=new FormData(form.current);
+    const data={kind,nonce,other,travel,ids,scope,summary:String(f.get("summary")||""),budget:String(f.get("budget")||""),due:String(f.get("due")||""),region:String(f.get("region")||"")};
+    queue.current=queue.current.then(async()=>{
+      try{
+        const result=await request<{revision:string}>("",{action:"customerDraft",data,revision:revision.current});
+        if(!result.revision)throw Error("Не удалось сохранить черновик");
+        revision.current=result.revision;
+        onDraft({data,revision:result.revision});
+        if(!dirty.current)say("Черновик сохранён. Его видите только вы.");
+        return true;
+      }catch(e){dirty.current=true;say("Черновик не сохранён. "+(e as Error).message);return false;}
+    });
+    return queue.current;
+  };
+  const first=useRef(true);
+  useEffect(()=>{
+    if(!privateForm)return;
+    if(first.current){first.current=false;return;}
+    dirty.current=true;
+    say("Сохраняем черновик…");
+    clearTimeout(timer.current);
+    timer.current=setTimeout(()=>void flush.current(),550);
+  },[tick,kind,scope,ids,travel,other]);
+  useEffect(()=>{
+    const leave=()=>{void flush.current();};
+    window.addEventListener("pagehide",leave);
+    return ()=>{window.removeEventListener("pagehide",leave);leave();};
+  },[]);
   const special = kind === "corporate" || kind === "court";
   const choices =
     d.role === "expert"
@@ -367,12 +414,14 @@ function Composer({
           заказе.
         </p>
       )}
-      <form
-        onSubmit={(e) => {
+      <form ref={form} onChange={()=>changed(n=>n+1)}
+        onSubmit={async(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
+          if(privateForm && !(await flush.current()))return;
           void send({
             action: "create",
+            customerRevision:revision.current,
             nonce,
             kind,
             summary: f.get("summary"),
@@ -404,7 +453,7 @@ function Composer({
               ? "Какую часть работы нужно выполнить?"
               : "Описание задачи"}
           <textarea
-            name="summary"
+            name="summary" defaultValue={saved?.summary}
             minLength={12}
             maxLength={2000}
             required
@@ -442,7 +491,7 @@ function Composer({
         {travel && (
           <label>
             Регион выезда
-            <select name="region" required>
+            <select name="region" defaultValue={saved?.region} required>
               <option value="">Выберите регион</option>
               {options(d.regions.filter((r) => r.name !== "Вся Россия"))}
             </select>
@@ -453,7 +502,7 @@ function Composer({
             Бюджет, ₽
             <input
               type="number"
-              name="budget"
+              name="budget" defaultValue={saved?.budget}
               min={0}
               max={2000000000}
               placeholder="По договорённости"
@@ -461,7 +510,7 @@ function Composer({
           </label>
           <label>
             Желаемый срок сдачи
-            <input type="date" min={d.period.today} name="due" />
+            <input type="date" min={d.period.today} name="due" defaultValue={saved?.due} />
           </label>
         </div>
         {!special && !ids.length && !target && (
@@ -494,6 +543,7 @@ function Composer({
             </select>
           </label>
         )}
+        {privateForm && <div><p role="status">{status}</p><button type="button" onClick={()=>{dirty.current=true;void flush.current();}}>Сохранить черновик</button></div>}
         <button className="primary" disabled={!!target && !ids.length}>
           {target
             ? "Отправить приглашение"
@@ -1598,7 +1648,8 @@ function Workspace({ owner }: { owner: string }) {
                 : ""}
         </p>
       )}
-      {expert && d.profile && !d.profile.accepts_requests && (
+      {expert && !d.cert && (setup || current==="profile") && <p>Анкету можно сохранить без сертификата. Чтобы получать заказы, подтвердите действующий сертификат и направление через Палату. <a style={{textDecoration:"underline"}} href="mailto:info@platformaekspertov.ru?subject=Подтверждение%20сертификата">Написать в Палату</a></p>}
+      {expert && d.cert && d.profile && !d.profile.accepts_requests && (
         <p>Приём заказов приостановлен. Его можно включить в профиле.</p>
       )}
       {d.mayCreate &&
@@ -1607,6 +1658,7 @@ function Workspace({ owner }: { owner: string }) {
         current !== "new" &&
         current !== "profile" && (
           <div className="pc-actions">
+            {d.customerDraft && <button className="primary" onClick={()=>create(d.customerDraft!.data.kind)}>Продолжить заявку</button>}
             {expert ? (
               <>
                 {d.can && current !== "market" && <button className="primary" onClick={() => go("market")}>
@@ -1670,7 +1722,7 @@ function Workspace({ owner }: { owner: string }) {
         {setup ? (<>
           <h2 role="status">Ваш профиль успешно создан</h2>
           <p>Выберите, о чём получать письма, и сохраните настройки, чтобы завершить регистрацию.</p>
-          <Notifications owner={owner} role={d.role} finishing={busy} email={d.account?.email} finish={emailTopics=>void send({action:"completeNotifications",emailTopics})}/>
+          <Notifications canOpen={!!d.cert} owner={owner} role={d.role} finishing={busy} email={d.account?.email} finish={emailTopics=>void send({action:"completeNotifications",emailTopics})}/>
         </>) : current === "profile" && d.account ? (
           <ExpertProfile
             account={d.account}
@@ -1693,6 +1745,7 @@ function Workspace({ owner }: { owner: string }) {
               Назад
             </button>
             <Composer
+              onDraft={value=>setData(prev=>prev?{...prev,customerDraft:value}:prev)}
               d={d}
               send={send}
               initial={

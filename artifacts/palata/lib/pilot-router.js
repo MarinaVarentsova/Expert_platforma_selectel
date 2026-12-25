@@ -355,6 +355,7 @@ export function pilotRouter({
           cert,
           can,
           mayCreate,
+          customerDraft: role==="customer" ? (await one("SELECT data,revision FROM public.palata_customer_drafts WHERE user_id=$1",[uid])) || null : undefined,
           account: expert ? {...await ownProfile(one,many,uid),...await draftState(one,uid)} : undefined,
           profile: profile ? publicExpert(profile, true) : null,
           directions: await dirs(),
@@ -371,6 +372,22 @@ export function pilotRouter({
       }
       async function change() {
         const a = b.action;
+        if(a==="customerDraft"){
+          need(role==="customer" && mayCreate);
+          const x=b.data;
+          need(x && ["exam","corporate","review"].includes(x.kind) && uuid(x.nonce)
+            && ["market","closed"].includes(x.scope) && typeof x.travel==="boolean"
+            && Array.isArray(x.ids) && x.ids.length<=200 && x.ids.every(id=>uuid(id))
+            && [x.summary,x.region,x.budget,x.due,x.other??""].every(t=>typeof t==="string" && t.length<=2000)
+            && (b.revision===null || uuid(b.revision)), "Проверьте поля черновика",400);
+          const {kind,nonce,scope,travel,ids,summary,region,budget,due,other}=x;
+          const data=JSON.stringify({kind,nonce,scope,travel,ids,summary,region,budget,due,other});
+          const saved=b.revision===null
+            ? await one("INSERT INTO public.palata_customer_drafts(user_id,data) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING revision",[uid,data])
+            : await one("UPDATE public.palata_customer_drafts SET data=$2,revision=gen_random_uuid(),updated_at=now() WHERE user_id=$1 AND revision=$3 RETURNING revision",[uid,data,b.revision]);
+          need(saved,"Черновик изменён в другой вкладке. Скопируйте свой текст и обновите страницу.",409);
+          return saved;
+        }
         if (a === "completeNotifications") {
           need(expert && profile);
           const selected=mailSelection(b.emailTopics);
@@ -716,6 +733,8 @@ export function pilotRouter({
         return {};
       }
       const result = await change();
+      if(role==="customer" && b.action==="create" && uuid(b.customerRevision))
+        await many("DELETE FROM public.palata_customer_drafts WHERE user_id=$1 AND revision=$2 AND data->>'nonce'=$3",[uid,b.customerRevision,b.nonce]);
       await many("COMMIT");
       res.json(result);
     } catch (e) {
